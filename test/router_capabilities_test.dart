@@ -74,6 +74,7 @@ void main() {
       );
       expect(caps.of(RouterFeature.adblock).requiredPackage, 'adblock');
       expect(caps.of(RouterFeature.upnp).requiredPackage, 'miniupnpd');
+      expect(caps.of(RouterFeature.travelmate).requiredPackage, 'travelmate');
     });
 
     test('installed optional packages become available', () {

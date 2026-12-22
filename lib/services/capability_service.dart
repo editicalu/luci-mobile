@@ -40,6 +40,7 @@ class CapabilityService {
     'adblock',
     'nlbwmon',
     'upnpd',
+    'travelmate',
     'openvpn',
     // `luci-app-wol` ships this; without it in the list the wake control
     // stays gated off on a router that can in fact wake devices, because

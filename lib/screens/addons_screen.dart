@@ -24,6 +24,7 @@ class AddonsScreen extends ConsumerWidget {
     Addon.adblock: Icons.block,
     Addon.upnp: Icons.settings_input_antenna,
     Addon.ddns: Icons.dns_outlined,
+    Addon.travelmate: Icons.luggage_outlined,
     Addon.nlbwmon: Icons.data_usage,
   };
 

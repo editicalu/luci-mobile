@@ -1,12 +1,18 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:luci_mobile/main.dart';
+import 'package:luci_mobile/models/uci_change.dart';
 import 'package:luci_mobile/models/wifi_scan_result.dart';
 import 'package:luci_mobile/design/luci_design_system.dart';
+import 'package:luci_mobile/services/uci_changeset_service.dart';
 import 'package:luci_mobile/state/app_state.dart';
+import 'package:luci_mobile/state/travelmate_notifier.dart';
+import 'package:luci_mobile/l10n/failure_text.dart';
 import 'package:luci_mobile/l10n/luci_localizations.dart';
+import 'package:luci_mobile/utils/logger.dart';
 import 'package:luci_mobile/widgets/platform_ui/platform_ui.dart';
 import 'package:luci_mobile/widgets/luci_app_bar.dart';
+import 'package:luci_mobile/widgets/luci_apply_progress.dart';
 
 String _signalStrength(BuildContext context, int signal) {
   if (signal >= -50) return context.l10n.excellent;
@@ -991,6 +997,34 @@ class _ConnectBottomSheetState extends ConsumerState<_ConnectBottomSheet> {
         ? _hiddenSsidController.text.trim()
         : widget.network.ssid;
 
+    // Where Travelmate manages the radio, the network has to be saved as one
+    // of its uplinks; it switches off a station it does not know.
+    final travelmate = ref.read(travelmateMutationsProvider);
+    final List<UciOperation>? uplink;
+    try {
+      uplink = await travelmate.planJoin(
+        radio: _selectedRadio!,
+        ssid: ssid,
+        encryption: widget.network.encryption.openwrtEncryption,
+        key: _passwordController.text,
+        bssid: widget.network.bssid,
+        hidden: _isHidden,
+      );
+    } catch (e, stack) {
+      Logger.exception('Could not read the Travelmate setup', e, stack);
+      if (!mounted) return;
+      setState(() {
+        _isConnecting = false;
+        _error = apiErrorText(context, e);
+      });
+      return;
+    }
+    if (!mounted) return;
+    if (uplink != null) {
+      await _saveUplink(travelmate, uplink, ssid);
+      return;
+    }
+
     final appState = ref.read(appStateProvider);
     final success = await appState.connectToWirelessNetwork(
       radioDevice: _selectedRadio!,
@@ -1015,6 +1049,43 @@ class _ConnectBottomSheetState extends ConsumerState<_ConnectBottomSheet> {
         _error = context.l10n.networkConnectFailed;
       });
     }
+  }
+
+  /// Saves the network as a Travelmate uplink. Whether and when to connect to
+  /// it is then Travelmate's decision, so that is what the message says.
+  Future<void> _saveUplink(
+    TravelmateMutations travelmate,
+    List<UciOperation> ops,
+    String ssid,
+  ) async {
+    // Nothing to write when it is already saved with these credentials.
+    if (ops.isNotEmpty) {
+      final progress = ApplyProgress();
+      final ApplyOutcome? outcome;
+      try {
+        outcome = await LuciApplyProgressDialog.run<ApplyOutcome?>(
+          context,
+          progress: progress,
+          work: () => travelmate.apply(ops, onPhase: progress.update),
+        );
+      } finally {
+        progress.dispose();
+      }
+      if (!mounted) return;
+      if (outcome == null || !outcome.succeeded) {
+        setState(() {
+          _isConnecting = false;
+          _error = applyOutcomeMessage(context, outcome);
+        });
+        return;
+      }
+    }
+
+    // This sheet closes before the report shows.
+    final report = AdaptiveSnackBar.reporter(context);
+    final message = context.l10n.travelmateUplinkSaved(ssid);
+    Navigator.of(context).pop();
+    report.show(message: message, type: AdaptiveSnackBarType.success);
   }
 
   @override

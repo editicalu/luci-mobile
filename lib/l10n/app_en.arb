@@ -573,6 +573,14 @@
       }
     }
   },
+  "travelmateUplinkSaved": "“{ssid}” is saved. Travelmate connects to it when no higher-priority network is in range.",
+  "@travelmateUplinkSaved": {
+    "placeholders": {
+      "ssid": {
+        "type": "String"
+      }
+    }
+  },
   "networkConnectFailed": "Failed to connect. Check your password and try again.",
   "bssid": "BSSID",
   "connectUsingRadio": "Connect using radio:",
@@ -835,6 +843,17 @@
   "addonNatPmp": "Allow NAT-PMP",
   "addonSecureMode": "Secure mode",
   "addonSecureModeHelp": "Only let a device forward a port to itself",
+  "addonTravelmate": "Travelmate",
+  "addonTravelmateSubtitle": "Keep a travel router online through hotel and other Wi-Fi",
+  "addonTravelmateEnabledHelp": "Run Travelmate’s interface wizard in LuCI once before switching this on",
+  "addonCaptivePortal": "Handle login pages",
+  "addonCaptivePortalHelp": "Check for internet access and let hotspot login pages through",
+  "addonProactive": "Prefer better networks",
+  "addonProactiveHelp": "Switch to a higher-priority network when one comes into range",
+  "addonAutoAdd": "Save open networks",
+  "addonAutoAddHelp": "Add open networks in range by itself, such as hotel Wi-Fi",
+  "addonRandomMac": "Random MAC address",
+  "addonRandomMacHelp": "Use a new MAC address for each connection",
   "addonDomain": "Hostname",
   "addonLookupHost": "Host to check",
   "addonProvider": "Provider",

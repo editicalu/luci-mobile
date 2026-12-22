@@ -3,11 +3,14 @@ import 'package:cupertino_ui/cupertino_ui.dart'
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:luci_mobile/main.dart';
+import 'package:luci_mobile/models/uci_change.dart';
 import 'package:luci_mobile/models/wifi_scan_result.dart';
 import 'package:luci_mobile/screens/wifi_scan_screen.dart';
 import 'package:luci_mobile/services/mock_api_service.dart';
 import 'package:luci_mobile/services/mock_auth_service.dart';
+import 'package:luci_mobile/services/uci_changeset_service.dart';
 import 'package:luci_mobile/state/app_state.dart';
+import 'package:luci_mobile/state/travelmate_notifier.dart';
 import 'package:luci_mobile/widgets/platform_ui/platform_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -33,6 +36,22 @@ class _TwoRadios extends AppState {
 
   /// Whether a scan finds only the hidden network.
   final bool onlyHidden;
+
+  /// The networks the app was asked to connect to by itself.
+  final List<String> connectedTo = <String>[];
+
+  @override
+  Future<bool> connectToWirelessNetwork({
+    required String radioDevice,
+    required String ssid,
+    required String encryption,
+    String password = '',
+    String? bssid,
+    BuildContext? context,
+  }) async {
+    connectedTo.add(ssid);
+    return true;
+  }
 
   /// A secured network, an open one and a hidden one.
   @override
@@ -66,26 +85,73 @@ class _TwoRadios extends AppState {
   ];
 }
 
-Future<void> _pumpScanner(
+/// Travelmate's answer to a join: [plan], and how applying it ends.
+class _Travelmate extends TravelmateMutations {
+  _Travelmate(super.ref, {this.plan, this.phase = ApplyPhase.confirmed});
+
+  final List<UciOperation>? plan;
+  final ApplyPhase phase;
+
+  @override
+  Future<List<UciOperation>?> planJoin({
+    required String radio,
+    required String ssid,
+    required String encryption,
+    String key = '',
+    String bssid = '',
+    bool hidden = false,
+  }) async => plan;
+
+  @override
+  Future<ApplyOutcome?> apply(
+    List<UciOperation> ops, {
+    void Function(ApplyPhase phase, Duration remaining)? onPhase,
+  }) async => ApplyOutcome(phase: phase, applied: const UciChangeSet.empty());
+}
+
+const _uplink = [
+  UciAdd('travelmate', type: 'uplink', values: {'ssid': 'Cafe'}),
+];
+
+/// Scans, opens the open network "Cafe" and connects to it.
+Future<_TwoRadios> _joinCafe(
+  WidgetTester tester,
+  TravelmateMutations Function(Ref ref) travelmate,
+) async {
+  PlatformUiCapabilities.debugPlatformOverride = TargetPlatform.android;
+  final appState = await _pumpScanner(tester, travelmate: travelmate);
+  await tester.tap(find.text('Scan Networks'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Cafe'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.widgetWithText(AdaptiveButton, 'Connect'));
+  await tester.pumpAndSettle();
+  return appState;
+}
+
+Future<_TwoRadios> _pumpScanner(
   WidgetTester tester, {
   bool onlyHidden = false,
+  TravelmateMutations Function(Ref ref)? travelmate,
 }) async {
   // Wide enough for the test font.
   tester.view
     ..physicalSize = const Size(1800, 2400)
     ..devicePixelRatio = 3;
   addTearDown(tester.view.reset);
+  final appState = _TwoRadios(onlyHidden: onlyHidden);
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
-        appStateProvider.overrideWith(
-          (ref) => _TwoRadios(onlyHidden: onlyHidden),
-        ),
+        appStateProvider.overrideWith((ref) => appState),
+        if (travelmate != null)
+          travelmateMutationsProvider.overrideWith(travelmate),
       ],
       child: const MaterialApp(home: WifiScanScreen()),
     ),
   );
   await tester.pumpAndSettle();
+  return appState;
 }
 
 void main() {
@@ -181,5 +247,35 @@ void main() {
     expect(find.text('HIDDEN NETWORKS'), findsOneWidget);
     expect(find.byType(AdaptiveFormSection), findsOneWidget);
     expect(find.text('1 found'), findsOneWidget);
+  });
+
+  testWidgets('a network joined on a Travelmate router is saved as an uplink, '
+      'and left for Travelmate to connect to', (tester) async {
+    final appState = await _joinCafe(
+      tester,
+      (ref) => _Travelmate(ref, plan: _uplink),
+    );
+
+    expect(appState.connectedTo, isEmpty);
+    expect(find.textContaining('Travelmate connects to it'), findsOneWidget);
+    expect(find.widgetWithText(AdaptiveButton, 'Connect'), findsNothing);
+  });
+
+  testWidgets('an uplink the router did not take keeps the form open and '
+      'says why', (tester) async {
+    final appState = await _joinCafe(
+      tester,
+      (ref) => _Travelmate(ref, plan: _uplink, phase: ApplyPhase.failed),
+    );
+
+    expect(appState.connectedTo, isEmpty);
+    expect(find.textContaining('Travelmate connects to it'), findsNothing);
+    expect(find.widgetWithText(AdaptiveButton, 'Connect'), findsOneWidget);
+  });
+
+  testWidgets('without Travelmate the app connects by itself', (tester) async {
+    final appState = await _joinCafe(tester, _Travelmate.new);
+
+    expect(appState.connectedTo, ['Cafe']);
   });
 }
