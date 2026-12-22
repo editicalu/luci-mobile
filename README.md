@@ -31,6 +31,7 @@ LuCI Mobile is an open-source Flutter client for OpenWrt routers. It talks to Lu
 - Edits wireless networks and radios: SSID, security, channel, width and country code.
 - Reserves a DHCP address for a client, or blocks one with a firewall rule.
 - Wakes a sleeping device over the network.
+- Switches Tailscale on and off, picks its exit node and sets its main options, where luci-app-tailscale-community is installed.
 - Manages port forwards, traffic rules, zones and static routes.
 - Edits the hostname, timezone and description, and changes the router password.
 - Starts, stops and restarts services, and configures SQM, adblock, UPnP and DDNS.

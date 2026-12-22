@@ -42,6 +42,10 @@ enum RouterFeature {
   ddns,
   adblock,
   upnp,
+
+  /// Tailscale through `luci-app-tailscale-community`, whose `tailscale`
+  /// ubus object and reload handler are what make its settings take effect.
+  tailscale,
   wireguardServer,
   openvpnServer,
 }
@@ -61,6 +65,18 @@ enum UnavailableReason {
 
   /// This login is not allowed to perform the operation.
   noPermission,
+}
+
+/// What calling an optional ubus object found.
+enum UbusObjectProbe {
+  /// It answered.
+  present,
+
+  /// The router has no such object: its package is not installed.
+  absent,
+
+  /// The call failed for another reason. Not evidence either way.
+  unknown,
 }
 
 @immutable
@@ -116,6 +132,7 @@ class RouterCapabilities {
     this.features = const <String, dynamic>{},
     this.ubusAcl,
     this.unprobedFunctions = const <String>{},
+    this.ubusObjects = const <String, UbusObjectProbe>{},
     this.probeFailed = false,
     this.probedAt,
   });
@@ -141,6 +158,11 @@ class RouterCapabilities {
   /// and a measured denial of `uci.rollback` is what makes the app commit
   /// without rollback protection.
   final Set<String> unprobedFunctions;
+
+  /// Optional ubus objects the probe called to learn whether their package
+  /// is installed, where no config says so. One that was never probed reads
+  /// as absent.
+  final Map<String, UbusObjectProbe> ubusObjects;
 
   /// True when the probe could not be completed.
   final bool probeFailed;
@@ -291,6 +313,26 @@ class RouterCapabilities {
         return _requireConfig('adblock', 'adblock', write: true);
       case RouterFeature.upnp:
         return _requireConfig('upnpd', 'miniupnpd', write: true);
+      case RouterFeature.tailscale:
+        // The `tailscale` config alone is the bare daemon package, whose
+        // init script reads its daemon flags at start and nothing else.
+        // Every other setting is applied by the community LuCI app's
+        // reload handler, so it is the app that has to be there.
+        return switch (ubusObjects['tailscale']) {
+          UbusObjectProbe.present => _requireConfig(
+            'tailscale',
+            'tailscale',
+            write: true,
+          ),
+          UbusObjectProbe.unknown => const FeatureAvailability.unavailable(
+            UnavailableReason.probeFailed,
+          ),
+          // Absent, or never probed.
+          _ => const FeatureAvailability.unavailable(
+            UnavailableReason.missingPackage,
+            requiredPackage: 'luci-app-tailscale-community',
+          ),
+        };
       case RouterFeature.wireguardServer:
         return _requireConfig('network', 'wireguard-tools', write: true);
       case RouterFeature.openvpnServer:
@@ -332,6 +374,7 @@ class RouterCapabilities {
     Map<String, dynamic>? features,
     Map<String, Set<String>>? ubusAcl,
     Set<String>? unprobedFunctions,
+    Map<String, UbusObjectProbe>? ubusObjects,
     bool? probeFailed,
     DateTime? probedAt,
   }) => RouterCapabilities(
@@ -339,6 +382,7 @@ class RouterCapabilities {
     features: features ?? this.features,
     ubusAcl: ubusAcl ?? this.ubusAcl,
     unprobedFunctions: unprobedFunctions ?? this.unprobedFunctions,
+    ubusObjects: ubusObjects ?? this.ubusObjects,
     probeFailed: probeFailed ?? this.probeFailed,
     probedAt: probedAt ?? this.probedAt,
   );

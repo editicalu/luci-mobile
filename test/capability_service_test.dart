@@ -45,6 +45,27 @@ class _ProbeApi extends MockApiService {
 
   int get accessCalls => calls.where((c) => c.startsWith('access ')).length;
 
+  /// What `tailscale.get_status` answers. By default the router has no
+  /// luci-app-tailscale-community, so rpcd has no such object.
+  Map<String, dynamic> tailscaleReply = const {'status': 'running'};
+  Object? tailscaleError = const RpcException(
+    object: 'tailscale',
+    method: 'get_status',
+    status: 4,
+  );
+
+  @override
+  Future<Map<String, dynamic>> tailscaleStatus(
+    String ipAddress,
+    String sysauth,
+    bool useHttps, {
+    BuildContext? context,
+  }) async {
+    calls.add('tailscale');
+    if (tailscaleError != null) throw tailscaleError!;
+    return tailscaleReply;
+  }
+
   @override
   Future<List<String>> uciConfigs(
     String ipAddress,
@@ -128,12 +149,14 @@ void main() {
       CapabilityService(api, clock: () => DateTime.utc(2026, 1, 1));
 
   group('happy path', () {
-    test('costs exactly three RPCs and no per-function probes', () async {
+    // The fourth asks for luci-app-tailscale-community, which no config
+    // can tell apart from the bare daemon package.
+    test('costs exactly four RPCs and no per-function probes', () async {
       final api = _ProbeApi();
 
       final caps = await build(api).probe(_session);
 
-      expect(api.calls, ['configs', 'features', 'acl']);
+      expect(api.calls, ['configs', 'features', 'acl', 'tailscale']);
       expect(api.accessCalls, 0);
       expect(caps.isProbed, isTrue);
       expect(caps.probeFailed, isFalse);
@@ -302,6 +325,69 @@ void main() {
       expect(rollback.available, isTrue);
       // Permitted by assumption is not permitted by measurement.
       expect(rollback.verified, isFalse);
+    });
+  });
+
+  group('Tailscale', () {
+    FeatureAvailability tailscale(RouterCapabilities caps) =>
+        caps.of(RouterFeature.tailscale);
+
+    test('without the app, names the package to install', () async {
+      final caps = await build(_ProbeApi()).probe(_session);
+
+      expect(caps.probeFailed, isFalse);
+      expect(tailscale(caps).reason, UnavailableReason.missingPackage);
+      expect(tailscale(caps).requiredPackage, 'luci-app-tailscale-community');
+    });
+
+    // Through LuCI's proxy a login is only granted an object an ACL file
+    // names, and only the app's own file names `tailscale`.
+    test('a refused call also reads as not installed', () async {
+      final api = _ProbeApi()
+        ..tailscaleError = const RpcException(
+          object: 'tailscale',
+          method: 'get_status',
+          status: 6,
+        );
+
+      final caps = await build(api).probe(_session);
+
+      expect(tailscale(caps).reason, UnavailableReason.missingPackage);
+    });
+
+    test('the app with its config is available', () async {
+      final api = _ProbeApi()
+        ..configs = const ['dhcp', 'firewall', 'network', 'tailscale']
+        ..tailscaleError = null;
+
+      final caps = await build(api).probe(_session);
+
+      expect(tailscale(caps).available, isTrue);
+    });
+
+    test('the app without the daemon it drives is not installed', () async {
+      final api = _ProbeApi()
+        ..configs = const ['dhcp', 'firewall', 'network', 'tailscale']
+        ..tailscaleError = null
+        ..tailscaleReply = const {'status': 'not_installed'};
+
+      final caps = await build(api).probe(_session);
+
+      expect(tailscale(caps).reason, UnavailableReason.missingPackage);
+    });
+
+    // A timeout says nothing about what is installed, and must not hide
+    // the page as "install this" on a router that has it.
+    test('a failed call is not taken as "not installed"', () async {
+      final api = _ProbeApi()
+        ..configs = const ['dhcp', 'firewall', 'network', 'tailscale']
+        ..tailscaleError = Exception('timeout');
+
+      final caps = await build(api).probe(_session);
+
+      expect(caps.probeFailed, isFalse);
+      expect(tailscale(caps).reason, UnavailableReason.probeFailed);
+      expect(caps.of(RouterFeature.dhcpReservations).available, isTrue);
     });
   });
 

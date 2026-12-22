@@ -126,7 +126,45 @@ class AddonCatalog {
     ],
   );
 
-  static const all = [sqm, adblock, upnp, ddns];
+  /// luci-app-tailscale-community's switches. The exit node and switching
+  /// Tailscale on and off have controls of their own on the page; signing
+  /// in, advertised routes and DNS stay in LuCI.
+  static const tailscale = AddonSpec(
+    addon: Addon.tailscale,
+    config: 'tailscale',
+    sectionType: 'settings',
+    titleKey: 'addonTailscale',
+    subtitleKey: 'addonTailscaleSubtitle',
+    fields: [
+      AddonSwitch(
+        'accept_routes',
+        labelKey: 'addonAcceptRoutes',
+        helpKey: 'addonAcceptRoutesHelp',
+      ),
+      AddonSwitch(
+        'advertise_exit_node',
+        labelKey: 'addonAdvertiseExitNode',
+        helpKey: 'addonAdvertiseExitNodeHelp',
+      ),
+      AddonSwitch(
+        'exit_node_allow_lan_access',
+        labelKey: 'addonExitNodeLanAccess',
+        helpKey: 'addonExitNodeLanAccessHelp',
+      ),
+      AddonSwitch(
+        'ssh',
+        labelKey: 'addonTailscaleSsh',
+        helpKey: 'addonTailscaleSshHelp',
+      ),
+      AddonSwitch(
+        'shields_up',
+        labelKey: 'addonShieldsUp',
+        helpKey: 'addonShieldsUpHelp',
+      ),
+    ],
+  );
+
+  static const all = [sqm, adblock, upnp, ddns, tailscale];
 
   static AddonSpec? of(Addon addon) {
     for (final spec in all) {
@@ -141,6 +179,7 @@ class AddonCatalog {
     Addon.adblock => RouterFeature.adblock,
     Addon.upnp => RouterFeature.upnp,
     Addon.ddns => RouterFeature.ddns,
+    Addon.tailscale => RouterFeature.tailscale,
     Addon.nlbwmon => RouterFeature.trafficAccounting,
   };
 }

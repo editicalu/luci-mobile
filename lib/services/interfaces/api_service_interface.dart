@@ -299,6 +299,30 @@ abstract class IApiService {
     BuildContext? context,
   });
 
+  /// Tailscale's state and peers (`tailscale.get_status`), from
+  /// luci-app-tailscale-community's rpcd plugin. Throws an `RpcException`
+  /// when the router has no such object.
+  Future<Map<String, dynamic>> tailscaleStatus(
+    String ipAddress,
+    String sysauth,
+    bool useHttps, {
+    BuildContext? context,
+  });
+
+  /// Arms or clears luci-app-tailscale-community's request to stop the
+  /// daemon (`tailscale.set_service_enabled`).
+  ///
+  /// It stops or starts nothing itself: the app's reload handler does that
+  /// when an apply changes `tailscale.settings.service_enabled`, and stops
+  /// the daemon only when this was called with false first.
+  Future<void> tailscaleSetServiceEnabled(
+    String ipAddress,
+    String sysauth,
+    bool useHttps, {
+    required bool enabled,
+    BuildContext? context,
+  });
+
   /// Sets a system account's password (`luci.setPassword`). Returns false
   /// when the router rejected it.
   Future<bool> luciSetPassword(

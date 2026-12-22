@@ -112,6 +112,50 @@ void main() {
     });
   });
 
+  // The `tailscale` config alone is the bare daemon package; the settings
+  // only take effect through luci-app-tailscale-community, which is found
+  // by calling its ubus object.
+  group('Tailscale', () {
+    RouterCapabilities withTailscale(UbusObjectProbe? probe) {
+      final caps = _stock(
+        configs: const {'dhcp', 'firewall', 'network', 'tailscale'},
+      );
+      return caps.copyWith(
+        ubusObjects: {if (probe != null) 'tailscale': probe},
+      );
+    }
+
+    test('needs the community app, not just the daemon', () {
+      for (final probe in [UbusObjectProbe.absent, null]) {
+        final gate = withTailscale(probe).of(RouterFeature.tailscale);
+        expect(gate.reason, UnavailableReason.missingPackage);
+        expect(gate.requiredPackage, 'luci-app-tailscale-community');
+      }
+    });
+
+    test('is available with the app and its config', () {
+      final caps = withTailscale(UbusObjectProbe.present);
+      expect(caps.of(RouterFeature.tailscale).available, isTrue);
+    });
+
+    test('a call that got no answer is not taken as "not installed"', () {
+      final caps = withTailscale(UbusObjectProbe.unknown);
+      expect(
+        caps.of(RouterFeature.tailscale).reason,
+        UnavailableReason.probeFailed,
+      );
+    });
+
+    test('an app whose config is gone asks for the daemon package', () {
+      final caps = _stock().copyWith(
+        ubusObjects: {'tailscale': UbusObjectProbe.present},
+      );
+      final gate = caps.of(RouterFeature.tailscale);
+      expect(gate.reason, UnavailableReason.missingPackage);
+      expect(gate.requiredPackage, 'tailscale');
+    });
+  });
+
   group('permission gating', () {
     test('a denied ubus function reports noPermission', () {
       final caps = _stock(

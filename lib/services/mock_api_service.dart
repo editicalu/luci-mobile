@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:luci_mobile/services/api_service.dart' show RpcException;
 import 'package:luci_mobile/services/interfaces/api_service_interface.dart';
 import 'package:luci_mobile/config/app_config.dart';
 import 'package:luci_mobile/models/service_status.dart';
@@ -1663,6 +1664,38 @@ class MockApiService implements IApiService {
       _ => current,
     };
     return true;
+  }
+
+  // The mock router has no luci-app-tailscale-community, as it has no
+  // `tailscale` config: rpcd answers for an object nobody registered with
+  // "not found".
+  @override
+  Future<Map<String, dynamic>> tailscaleStatus(
+    String ipAddress,
+    String sysauth,
+    bool useHttps, {
+    BuildContext? context,
+  }) async {
+    throw const RpcException(
+      object: 'tailscale',
+      method: 'get_status',
+      status: 4,
+    );
+  }
+
+  @override
+  Future<void> tailscaleSetServiceEnabled(
+    String ipAddress,
+    String sysauth,
+    bool useHttps, {
+    required bool enabled,
+    BuildContext? context,
+  }) async {
+    throw const RpcException(
+      object: 'tailscale',
+      method: 'set_service_enabled',
+      status: 4,
+    );
   }
 
   @override

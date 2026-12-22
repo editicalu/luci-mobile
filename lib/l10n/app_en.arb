@@ -840,6 +840,49 @@
   "addonProvider": "Provider",
   "addonUsername": "Username",
   "addonPassword": "Password",
+  "addonTailscale": "Tailscale",
+  "addonTailscaleSubtitle": "Reach this router and its network from your other devices over Tailscale",
+  "addonAcceptRoutes": "Use routes from other devices",
+  "addonAcceptRoutesHelp": "Reach the networks that other devices on your tailnet share",
+  "addonAdvertiseExitNode": "Offer as exit node",
+  "addonAdvertiseExitNodeHelp": "Let devices on your tailnet send their internet traffic through this router",
+  "addonExitNodeLanAccess": "Keep local network access",
+  "addonExitNodeLanAccessHelp": "While using an exit node, still reach devices on this router’s own network",
+  "addonTailscaleSsh": "Tailscale SSH",
+  "addonTailscaleSshHelp": "Allow signing in to this router over SSH through Tailscale",
+  "addonShieldsUp": "Block incoming connections",
+  "addonShieldsUpHelp": "Refuse every incoming connection from your tailnet",
+  "tailscaleState": "Status",
+  "tailscaleConnected": "Connected",
+  "tailscaleNeedsLogin": "Not signed in",
+  "tailscaleNotRunning": "Not running",
+  "tailscaleAddress": "Tailscale address",
+  "tailscaleExitNodeInUse": "Exit node in use",
+  "tailscaleExitNode": "Exit node",
+  "tailscaleExitNodeHelp": "Send this router’s internet traffic through another device on your tailnet",
+  "tailscaleExitNodeNone": "None",
+  "tailscalePeerOnline": "{name} (online)",
+  "@tailscalePeerOnline": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "tailscalePeerOffline": "{name} (offline)",
+  "@tailscalePeerOffline": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "tailscaleService": "Run Tailscale",
+  "tailscaleServiceHelp": "Start Tailscale now and whenever the router boots",
+  "tailscaleTurnOffTitle": "Turn off Tailscale?",
+  "tailscaleTurnOffMessage": "Devices on your tailnet can no longer reach this router or its network until you turn it back on.",
+  "tailscaleTurnOffOverTailscale": "This app is connected to the router through Tailscale, so turning it off cuts this connection. The app then can’t confirm the change; a router with rollback protection undoes it and turns Tailscale back on.",
+  "tailscaleTurnOff": "Turn off",
   "addonNotConfigured": "Nothing configured yet",
   "addons": "Add-ons",
   "addonsSubtitle": "Extra packages installed on this router",

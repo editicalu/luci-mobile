@@ -13,6 +13,7 @@ import 'package:luci_mobile/widgets/luci_app_bar.dart';
 import 'package:luci_mobile/widgets/luci_feature_gate.dart';
 import 'package:luci_mobile/widgets/luci_hub_tile.dart';
 import 'package:luci_mobile/widgets/platform_ui/platform_ui.dart';
+import 'package:luci_mobile/widgets/tailscale_panel.dart';
 
 /// The add-on packages this router has, and what to do about the ones it
 /// does not.
@@ -24,6 +25,7 @@ class AddonsScreen extends ConsumerWidget {
     Addon.adblock: Icons.block,
     Addon.upnp: Icons.settings_input_antenna,
     Addon.ddns: Icons.dns_outlined,
+    Addon.tailscale: Icons.vpn_lock_outlined,
     Addon.nlbwmon: Icons.data_usage,
   };
 
@@ -69,7 +71,10 @@ class AddonsScreen extends ConsumerWidget {
                   title: l10n.string(spec.titleKey),
                   subtitle: l10n.string(spec.subtitleKey),
                   scheme: scheme,
-                  open: () => AddonScreen(spec: spec),
+                  open: () => AddonScreen(
+                    spec: spec,
+                    header: _headerFor(spec.addon),
+                  ),
                 ),
               // Traffic history is a read-only view, not a form, so it has
               // no spec — but it belongs in the same list.
@@ -87,6 +92,13 @@ class AddonsScreen extends ConsumerWidget {
         ],
       ),
     );
+  }
+
+  /// What an add-on shows above its form, beyond its switches.
+  static AddonHeaderBuilder? _headerFor(Addon addon) {
+    if (addon != Addon.tailscale) return null;
+    return (section, editable) =>
+        TailscalePanel(settings: section, editable: editable);
   }
 
   LuciHubTile _tile(
