@@ -264,21 +264,18 @@ class TravelmatePlanner {
       if (uplink == null || !uciBool(uplink.value['enabled'])) continue;
       elsewhere.add(uplink);
     }
-    return TravelmateSwitch(
-      [
-        ...join,
-        if (first >= 0 && behind) UciOrder('wireless', sections: after),
-        for (final station in inUse)
-          UciSet(
-            'wireless',
-            section: station.key,
-            values: const {'disabled': '1'},
-          ),
-        for (final uplink in elsewhere)
-          UciSet(config, section: uplink.key, values: const {'enabled': '0'}),
-      ],
-      turnedOff: elsewhere.firstOrNull?.value['ssid']?.toString(),
-    );
+    return TravelmateSwitch([
+      ...join,
+      if (first >= 0 && behind) UciOrder('wireless', sections: after),
+      for (final station in inUse)
+        UciSet(
+          'wireless',
+          section: station.key,
+          values: const {'disabled': '1'},
+        ),
+      for (final uplink in elsewhere)
+        UciSet(config, section: uplink.key, values: const {'enabled': '0'}),
+    ], turnedOff: elsewhere.firstOrNull?.value['ssid']?.toString());
   }
 
   /// The operations that make [ssid] an enabled uplink on [radio].

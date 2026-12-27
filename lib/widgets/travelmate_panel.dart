@@ -534,6 +534,7 @@ class _Section extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final footer = this.footer;
     if (PlatformUiCapabilities.isIOS) {
       return AdaptiveFormSection(
         header: header,
@@ -541,7 +542,6 @@ class _Section extends StatelessWidget {
         children: children,
       );
     }
-    final footer = this.footer;
     return Padding(
       padding: const EdgeInsets.only(bottom: LuciSpacing.md),
       child: Column(
