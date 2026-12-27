@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:luci_mobile/main.dart';
@@ -58,15 +60,52 @@ Future<TravelmateTarget?> showWifiConnectSheet(
 );
 
 /// What to tell the user once Travelmate has been told to switch to [ssid];
-/// [turnedOff] is the network that had to be switched off for it.
+/// [turnedOff] are the networks that are off until that is done.
 String travelmateSwitchText(
   AppLocalizations l10n,
   String ssid, {
-  String? turnedOff,
+  List<TravelmateNetwork> turnedOff = const [],
 }) => [
   l10n.travelmateConnecting(ssid),
-  if (turnedOff != null) l10n.travelmateTurnedOff(turnedOff),
+  if (turnedOff.isNotEmpty)
+    l10n.travelmateOffMeanwhile(
+      [for (final network in turnedOff) network.ssid].join(', '),
+    ),
 ].join(' ');
+
+/// What to tell the user about how switching to [ssid] ended.
+({String message, AdaptiveSnackBarType type}) travelmateOutcomeReport(
+  AppLocalizations l10n,
+  String ssid,
+  TravelmateOutcome outcome,
+) {
+  final (message, type) = switch (outcome.result) {
+    TravelmateResult.connected => (
+      l10n.travelmateConnectedTo(ssid),
+      AdaptiveSnackBarType.success,
+    ),
+    TravelmateResult.refused => (
+      l10n.travelmateRefused(ssid),
+      AdaptiveSnackBarType.error,
+    ),
+    TravelmateResult.other => (
+      l10n.travelmateChoseOther(ssid, outcome.ssid ?? ''),
+      AdaptiveSnackBarType.warning,
+    ),
+    TravelmateResult.pending => (
+      l10n.travelmatePending(ssid),
+      AdaptiveSnackBarType.warning,
+    ),
+  };
+  final stillOff = outcome.stillOff;
+  return (
+    message: [
+      message,
+      if (stillOff.isNotEmpty) l10n.travelmateTurnedOff(stillOff.join(', ')),
+    ].join(' '),
+    type: type,
+  );
+}
 
 class WifiScanScreen extends ConsumerStatefulWidget {
   const WifiScanScreen({super.key});
@@ -236,12 +275,25 @@ class _WifiScanScreenState extends ConsumerState<WifiScanScreen>
     }
   }
 
-  void _showConnectDialog(WifiScanResult network) {
-    showWifiConnectSheet(
+  Future<void> _showConnectDialog(WifiScanResult network) async {
+    final travelmate = ref.read(travelmateMutationsProvider);
+    final target = await showWifiConnectSheet(
       context,
       network: network,
       radioDevices: _radioDevices,
       selectedRadio: _selectedRadio,
+    );
+    if (target == null) return;
+    // Also when this page is gone: it switches the networks that are off
+    // for this one on again.
+    final outcome = await travelmate.follow(target);
+    if (outcome == null || !mounted) return;
+    final report = travelmateOutcomeReport(context.l10n, target.ssid, outcome);
+    AdaptiveSnackBar.show(
+      context,
+      message: report.message,
+      type: report.type,
+      duration: const Duration(seconds: 6),
     );
   }
 
@@ -1088,28 +1140,41 @@ class _ConnectBottomSheetState extends ConsumerState<_ConnectBottomSheet> {
     TravelmateSwitch uplink,
     String ssid,
   ) async {
-    // Nothing to write when it is already in use with these credentials.
-    if (uplink.operations.isNotEmpty) {
-      final progress = ApplyProgress();
-      final ApplyOutcome? outcome;
-      try {
-        outcome = await LuciApplyProgressDialog.run<ApplyOutcome?>(
-          context,
-          progress: progress,
-          work: () =>
-              travelmate.apply(uplink.operations, onPhase: progress.update),
-        );
-      } finally {
-        progress.dispose();
-      }
+    final TravelmateTarget target = (radio: _selectedRadio!, ssid: ssid);
+    final progress = ApplyProgress();
+    final ApplyOutcome? outcome;
+    try {
+      // Nothing to write when it is already in use with these credentials.
+      outcome = uplink.operations.isEmpty
+          ? await travelmate.connect(target, uplink)
+          : await LuciApplyProgressDialog.run<ApplyOutcome?>(
+              context,
+              progress: progress,
+              work: () =>
+                  travelmate.connect(target, uplink, onPhase: progress.update),
+            );
+    } catch (e, stack) {
+      Logger.exception('Could not switch the Travelmate uplink', e, stack);
       if (!mounted) return;
-      if (outcome == null || !outcome.succeeded) {
-        setState(() {
-          _isConnecting = false;
-          _error = applyOutcomeMessage(context, outcome);
-        });
-        return;
-      }
+      setState(() {
+        _isConnecting = false;
+        _error = apiErrorText(context, e);
+      });
+      return;
+    } finally {
+      progress.dispose();
+    }
+    if (!mounted) {
+      // Nobody is left to hand it to, and other networks may be off for it.
+      if (outcome?.succeeded ?? false) unawaited(travelmate.follow(target));
+      return;
+    }
+    if (outcome == null || !outcome.succeeded) {
+      setState(() {
+        _isConnecting = false;
+        _error = applyOutcomeMessage(context, outcome);
+      });
+      return;
     }
 
     // This sheet closes before the report shows.
@@ -1119,7 +1184,6 @@ class _ConnectBottomSheetState extends ConsumerState<_ConnectBottomSheet> {
       ssid,
       turnedOff: uplink.turnedOff,
     );
-    final TravelmateTarget target = (radio: _selectedRadio!, ssid: ssid);
     Navigator.of(context).pop(target);
     report.show(message: message, type: AdaptiveSnackBarType.success);
   }

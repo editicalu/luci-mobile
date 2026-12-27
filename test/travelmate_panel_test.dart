@@ -20,6 +20,7 @@ const _hotel = TravelmateNetwork(
   section: 'sta_hotel',
   radio: 'radio0',
   ssid: 'Hotel',
+  hasPassword: true,
 );
 const _train = TravelmateNetwork(
   section: 'sta_train',
@@ -32,6 +33,7 @@ const _lounge = TravelmateNetwork(
   section: 'sta_lounge',
   radio: 'radio1',
   ssid: 'Lounge',
+  hasPassword: true,
 );
 
 const _setup = TravelmateSetup(
@@ -42,7 +44,6 @@ const _setup = TravelmateSetup(
 );
 
 const _onHotel = TravelmateStatus(
-  section: 'sta_hotel',
   radio: 'radio0',
   ssid: 'Hotel',
   signal: -52,
@@ -78,6 +79,7 @@ class _Radios extends AppState {
 /// What the panel asked for.
 class _Calls {
   final List<String> connected = <String>[];
+  final List<String?> passwords = <String?>[];
   final List<String> forgotten = <String>[];
   final List<List<String>> orders = <List<String>>[];
 }
@@ -94,10 +96,21 @@ class _Mutations extends TravelmateMutations {
   ];
 
   @override
-  Future<TravelmateSwitch?> planConnectSaved(TravelmateNetwork saved) async {
+  Future<TravelmateSwitch?> planConnectSaved(
+    TravelmateNetwork saved, {
+    String? password,
+  }) async {
     calls.connected.add(saved.ssid);
+    calls.passwords.add(password);
     return const TravelmateSwitch(_write);
   }
+
+  @override
+  Future<ApplyOutcome?> connect(
+    TravelmateTarget target,
+    TravelmateSwitch plan, {
+    void Function(ApplyPhase phase, Duration remaining)? onPhase,
+  }) => apply(plan.operations);
 
   @override
   Future<List<UciOperation>> planForget(TravelmateNetwork saved) async {
@@ -126,7 +139,6 @@ class _Mutations extends TravelmateMutations {
   @override
   Future<TravelmateOutcome?> follow(
     TravelmateTarget target, {
-    required bool Function() stopped,
     Duration interval = Duration.zero,
     int polls = 0,
   }) async {
@@ -211,7 +223,11 @@ void main() {
     ) async {
       final calls = await _pump(
         tester,
-        outcome: (result: TravelmateResult.refused, ssid: 'Hotel'),
+        outcome: (
+          result: TravelmateResult.refused,
+          ssid: 'Hotel',
+          stillOff: const [],
+        ),
       );
 
       await tester.tap(find.text('Train'));
@@ -224,6 +240,77 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Connecting to "Train"...'), findsNothing);
       expect(find.textContaining('Check the password'), findsOneWidget);
+      // It is an open one.
+      expect(find.text('Change password'), findsNothing);
+      await _finish(tester);
+    });
+
+    testWidgets('a refused password can be corrected right there', (
+      tester,
+    ) async {
+      final calls = await _pump(
+        tester,
+        outcome: (
+          result: TravelmateResult.refused,
+          ssid: null,
+          stillOff: const [],
+        ),
+      );
+      await tester.tap(find.text('Lounge'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Change password'));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField), 'short');
+      await tester.pump();
+      await tester.tap(find.text('Connect'));
+      await tester.pumpAndSettle();
+      expect(calls.passwords, [null]);
+
+      await tester.enterText(find.byType(TextField), 'newsecret');
+      await tester.pump();
+      await tester.tap(find.text('Connect'));
+      await tester.pump(const Duration(seconds: 1));
+      expect(calls.connected, ['Lounge', 'Lounge']);
+      expect(calls.passwords, [null, 'newsecret']);
+      await _finish(tester);
+    });
+
+    testWidgets('only a network with a password has one to change', (
+      tester,
+    ) async {
+      await _pump(tester);
+
+      await _openMenu(tester, 1);
+      expect(find.text('Forget'), findsOneWidget);
+      expect(find.text('Change password'), findsNothing);
+      await tester.tapAt(Offset.zero);
+      await tester.pumpAndSettle();
+
+      await _openMenu(tester, 0);
+      expect(find.text('Change password'), findsOneWidget);
+    });
+
+    testWidgets('says which networks are still off afterwards', (tester) async {
+      await _pump(
+        tester,
+        outcome: (
+          result: TravelmateResult.connected,
+          ssid: 'Lounge',
+          stillOff: const ['Hotel', 'Train'],
+        ),
+      );
+      await tester.tap(find.text('Lounge'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Connected to “Lounge”'), findsOneWidget);
+      expect(
+        find.textContaining('Still turned off: Hotel, Train'),
+        findsOneWidget,
+      );
       await _finish(tester);
     });
 

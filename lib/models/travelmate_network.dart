@@ -12,6 +12,7 @@ class TravelmateNetwork {
     required this.ssid,
     this.bssid = '',
     this.secured = true,
+    this.hasPassword = false,
     this.enabled = true,
   });
 
@@ -24,6 +25,10 @@ class TravelmateNetwork {
   final String bssid;
 
   final bool secured;
+
+  /// Whether a password is all it takes to join it: not so for an open
+  /// network, nor for one where every user has a login.
+  final bool hasPassword;
 
   /// False when Travelmate skips it: switched off, by the user or after too
   /// many failed attempts, or without an uplink at all.
@@ -43,28 +48,34 @@ class TravelmateNetwork {
   /// renames its unnamed sections when their order changes.
   bool isSameAs(TravelmateNetwork other) =>
       other.radio == radio && other.ssid == ssid && other.bssid == bssid;
+
+  /// Whether the router's uplink is set to this network, by [status]. Not by
+  /// section either: the status names an unnamed one by its position, the
+  /// config by an id.
+  bool isUsedIn(TravelmateStatus status) =>
+      status.radio == radio && status.ssid == ssid && status.bssid == bssid;
 }
 
 /// What switching to another network takes.
 @immutable
 class TravelmateSwitch {
-  const TravelmateSwitch(this.operations, {this.turnedOff});
+  const TravelmateSwitch(this.operations, {this.turnedOff = const []});
 
   /// Empty when the network is already the one in use.
   final List<UciOperation> operations;
 
-  /// The network switched off along the way, so that Travelmate does not
-  /// return to it.
-  final String? turnedOff;
+  /// The networks switched off along the way: Travelmate would connect to
+  /// one of them instead. They are to be switched on again afterwards.
+  final List<TravelmateNetwork> turnedOff;
 }
 
 /// What the router's uplink is doing now.
 @immutable
 class TravelmateStatus {
   const TravelmateStatus({
-    this.section,
     this.radio,
     this.ssid,
+    this.bssid = '',
     this.signal,
     this.address,
     this.connected = false,
@@ -94,9 +105,9 @@ class TravelmateStatus {
         final signal = info is Map ? info['signal'] : null;
         final uplink = _interface(interfaceDump, uplinkInterface);
         return TravelmateStatus(
-          section: uciText(station['section']),
           radio: radio,
           ssid: config['ssid']?.toString(),
+          bssid: (uciText(config['bssid']) ?? '').toUpperCase(),
           // Zero is how a station without a connection reads.
           signal: signal is int && signal < 0 ? signal : null,
           address: _address(uplink),
@@ -107,11 +118,14 @@ class TravelmateStatus {
     return const TravelmateStatus();
   }
 
-  final String? section;
   final String? radio;
 
   /// The network its station is set to, or null while there is none.
   final String? ssid;
+
+  /// The one access point its station is tied to, in upper case; empty for
+  /// any.
+  final String bssid;
 
   /// In dBm, or null while unknown.
   final int? signal;
