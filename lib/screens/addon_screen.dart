@@ -21,8 +21,10 @@ import 'package:luci_mobile/widgets/platform_ui/platform_ui.dart';
 
 /// Builds what an add-on shows above its form, for [section]; [editable]
 /// is false while the form is saving or the feature is gated.
-typedef AddonHeaderBuilder =
-    Widget Function(AddonSection section, bool editable);
+typedef AddonHeaderBuilder = Widget Function(
+  AddonSection section,
+  bool editable,
+);
 
 /// Configures one add-on package.
 ///

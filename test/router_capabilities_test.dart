@@ -120,9 +120,7 @@ void main() {
       final caps = _stock(
         configs: const {'dhcp', 'firewall', 'network', 'tailscale'},
       );
-      return caps.copyWith(
-        ubusObjects: {if (probe != null) 'tailscale': probe},
-      );
+      return caps.copyWith(ubusObjects: {'tailscale': ?probe});
     }
 
     test('needs the community app, not just the daemon', () {

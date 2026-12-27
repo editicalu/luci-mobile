@@ -71,10 +71,8 @@ class AddonsScreen extends ConsumerWidget {
                   title: l10n.string(spec.titleKey),
                   subtitle: l10n.string(spec.subtitleKey),
                   scheme: scheme,
-                  open: () => AddonScreen(
-                    spec: spec,
-                    header: _headerFor(spec.addon),
-                  ),
+                  open: () =>
+                      AddonScreen(spec: spec, header: _headerFor(spec.addon)),
                 ),
               // Traffic history is a read-only view, not a form, so it has
               // no spec — but it belongs in the same list.

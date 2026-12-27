@@ -861,22 +861,8 @@
   "tailscaleExitNode": "Exit node",
   "tailscaleExitNodeHelp": "Send this router’s internet traffic through another device on your tailnet",
   "tailscaleExitNodeNone": "None",
-  "tailscalePeerOnline": "{name} (online)",
-  "@tailscalePeerOnline": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
-  "tailscalePeerOffline": "{name} (offline)",
-  "@tailscalePeerOffline": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
+  "tailscaleOnline": "Online",
+  "tailscaleOffline": "Offline",
   "tailscaleService": "Run Tailscale",
   "tailscaleServiceHelp": "Start Tailscale now and whenever the router boots",
   "tailscaleTurnOffTitle": "Turn off Tailscale?",
