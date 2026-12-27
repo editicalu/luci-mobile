@@ -169,9 +169,6 @@ class TailscaleStatus {
     final parts = v is List
         ? [for (final e in v) e.toString()]
         : (v?.toString() ?? '').split('<br>');
-    return [
-      for (final part in parts)
-        if (_address(part) case final address?) address,
-    ];
+    return [for (final part in parts) ?_address(part)];
   }
 }
