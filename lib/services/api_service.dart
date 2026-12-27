@@ -1244,6 +1244,29 @@ class RealApiService implements IApiService {
   }
 
   @override
+  Future<dynamic> uciOrder(
+    String ipAddress,
+    String sysauth,
+    bool useHttps, {
+    required String config,
+    required List<String> sections,
+    BuildContext? context,
+  }) async {
+    return _requireRpcSuccess(
+      await callWithContext(
+        ipAddress,
+        sysauth,
+        useHttps,
+        object: 'uci',
+        method: 'order',
+        params: {'config': config, 'sections': sections},
+        context: context,
+      ),
+      'uci.order',
+    );
+  }
+
+  @override
   Future<dynamic> uciGetAll(
     String ipAddress,
     String sysauth,

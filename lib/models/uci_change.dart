@@ -41,6 +41,7 @@ enum UciOp {
 /// - `["set", section, option, value]` — an option assignment
 /// - `["remove", section]` — a whole section
 /// - `["remove", section, option]` — a single option
+/// - `["order", section, position]` — a section moved to [value]
 @immutable
 class UciChange {
   const UciChange({
@@ -83,6 +84,17 @@ class UciChange {
     // named section, and everything that reasons about uncommitted adds
     // must see it as one.
     final namedAdd = op == UciOp.set && row.length == 3;
+    // Where a section moved to is a value, not an option: read as an option
+    // it would be part of [key], and moving the same section elsewhere would
+    // look like somebody else's row.
+    if (op == UciOp.order) {
+      return UciChange(
+        op: op,
+        config: config,
+        section: row[1],
+        value: row.length > 2 ? row[2] : null,
+      );
+    }
     return UciChange(
       op: namedAdd ? UciOp.add : op,
       config: config,
@@ -314,4 +326,19 @@ final class UciRemove extends UciOperation {
 
   @override
   Set<String> get writtenKeys => {_keyOf(UciOp.remove, section, option)};
+}
+
+/// Puts the sections of a config in the order of [sections].
+///
+/// For a config whose reader goes by section order. [sections] names every
+/// section, not only those that move: the router numbers them from the top.
+final class UciOrder extends UciOperation {
+  const UciOrder(super.config, {required this.sections});
+  final List<String> sections;
+
+  // The router only reports the sections that moved, which are among these.
+  @override
+  Set<String> get writtenKeys => {
+    for (final section in sections) _keyOf(UciOp.order, section),
+  };
 }

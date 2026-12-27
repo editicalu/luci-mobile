@@ -84,15 +84,6 @@ class WifiScanResult {
     return 'Very Weak';
   }
 
-  /// Returns the appropriate WiFi signal icon level (0-4 bars).
-  int get signalBars {
-    if (signal >= -50) return 4;
-    if (signal >= -60) return 3;
-    if (signal >= -70) return 2;
-    if (signal >= -80) return 1;
-    return 0;
-  }
-
   /// Frequency band derived from the scan frequency (MHz), with channel fallback.
   String get band {
     if (frequency != null) {

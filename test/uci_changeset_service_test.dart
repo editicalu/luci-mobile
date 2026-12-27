@@ -117,6 +117,19 @@ class _RecordingApi extends MockApiService {
   }
 
   @override
+  Future<dynamic> uciOrder(
+    String ipAddress,
+    String sysauth,
+    bool useHttps, {
+    required String config,
+    required List<String> sections,
+    BuildContext? context,
+  }) async {
+    calls.add('order $config ${sections.join(",")}');
+    return [0, 'success'];
+  }
+
+  @override
   Future<Map<String, List<List<String>>>> uciChanges(
     String ipAddress,
     String sysauth,
@@ -830,6 +843,36 @@ void _foreignChangeRegressions() {
         mode: ApplyMode.unchecked,
       );
 
+      expect(outcome.phase, ApplyPhase.confirmed);
+    });
+
+    // Where a section ends up differs per attempt, so the position the
+    // router reports must not make an earlier one look like another edit.
+    test('re-staging an order left behind is not foreign', () async {
+      final h = _build();
+      h.api.changes = {
+        'wireless': [
+          ['order', 'wifinet1', '1'],
+        ],
+      };
+      final row = UciChangeSet.fromWire(h.api.changes).byConfig['wireless'];
+      expect(row!.single.op, UciOp.order);
+      expect(row.single.option, isNull);
+      expect(row.single.value, '1');
+
+      final staged = await h.service.stage(_session, const [
+        UciOrder('wireless', sections: ['radio0', 'wifinet0', 'wifinet1']),
+      ]);
+      expect(h.api.calls, contains('order wireless radio0,wifinet0,wifinet1'));
+
+      final outcome = await h.service.apply(
+        _session,
+        ours: const {'wireless'},
+        baseline: staged.baseline,
+        writtenKeys: staged.writtenKeys,
+        ownedSections: staged.ownedSections,
+        mode: ApplyMode.unchecked,
+      );
       expect(outcome.phase, ApplyPhase.confirmed);
     });
 

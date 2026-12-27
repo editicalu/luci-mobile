@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:luci_mobile/models/travelmate_network.dart';
 import 'package:luci_mobile/models/uci_change.dart';
 import 'package:luci_mobile/services/travelmate_planner.dart';
 
@@ -229,9 +230,351 @@ void main() {
 
   // Connecting directly reuses the radio's station section, which with
   // Travelmate is one of the user's saved networks.
-  test('joining one network never writes to another', () {
+  test('saving one network never writes to another', () {
     for (final op in _join('Cafe')) {
       expect(op, isA<UciAdd>());
     }
   });
+
+  group('the saved networks', () {
+    test('are listed as Travelmate tries them: by radio, then in order', () {
+      expect(_names(_networks()), ['Hotel', 'Train', 'Lounge']);
+      final reversed = _networks(global: {'trm_revradio': '1'});
+      expect(_names(reversed), ['Lounge', 'Hotel', 'Train']);
+    });
+
+    test('leave out radios it does not manage', () {
+      expect(_names(_networks(global: {'trm_radio': 'radio1'})), ['Lounge']);
+      expect(_networks(global: {'trm_enabled': '0'}), isEmpty);
+    });
+
+    test('say which are off, and which need a password', () {
+      final networks = _networks();
+      expect([for (final n in networks) n.enabled], [true, false, true]);
+      expect([for (final n in networks) n.secured], [true, false, true]);
+    });
+
+    // Without one Travelmate switches the station off on its next run.
+    test('are off without an uplink', () {
+      final networks = TravelmatePlanner.networks(
+        wireless: _travels(),
+        travelmate: _travelmate(),
+      );
+      expect(networks.any((n) => n.enabled), isFalse);
+    });
+  });
+
+  group('switching to a network', () {
+    // The router is on Hotel, on radio0.
+    test('puts it first and stops the one in use', () {
+      final plan = _switch('Train');
+      expect(plan.turnedOff, isNull);
+      final [enable as UciSet, order as UciOrder, stop as UciSet] =
+          plan.operations;
+      expect(enable.config, 'travelmate');
+      expect(enable.section, 'up_train');
+      expect(enable.values, {'enabled': '1'});
+      expect(order.config, 'wireless');
+      expect(order.sections, [
+        'radio0',
+        'radio1',
+        'default_radio0',
+        'sta_train',
+        'sta_hotel',
+        'sta_lounge',
+      ]);
+      expect(stop.section, 'sta_hotel');
+      expect(stop.values, {'disabled': '1'});
+    });
+
+    // Travelmate goes through the radios first, so the order alone would
+    // bring it back to Hotel.
+    test('on another radio also switches off the one in use', () {
+      final plan = _switch('Lounge');
+      expect(plan.turnedOff, 'Hotel');
+      final [stop as UciSet, off as UciSet] = plan.operations;
+      expect(stop.section, 'sta_hotel');
+      expect(stop.values, {'disabled': '1'});
+      expect(off.config, 'travelmate');
+      expect(off.section, 'up_hotel');
+      expect(off.values, {'enabled': '0'});
+    });
+
+    test('that is in use already takes nothing', () {
+      expect(_switch('Hotel').operations, isEmpty);
+    });
+
+    test('that is first already only stops the one in use', () {
+      final wireless = _travels(inUse: 'sta_train');
+      final plan = _switch('Hotel', wireless: wireless);
+      final stop = plan.operations.single as UciSet;
+      expect(stop.section, 'sta_train');
+      expect(stop.values, {'disabled': '1'});
+    });
+
+    test('that is no longer saved cannot be planned', () {
+      final wireless = _travels()..remove('sta_train');
+      final train = _networks().firstWhere((n) => n.ssid == 'Train');
+      expect(
+        TravelmatePlanner.planConnectSaved(
+          train,
+          wireless: wireless,
+          travelmate: _travelsTravelmate(),
+        ),
+        isNull,
+      );
+    });
+
+    test('that is new saves it first, ahead of the others', () {
+      final plan = TravelmatePlanner.planConnect(
+        wireless: _travels(),
+        travelmate: _travelsTravelmate(),
+        uplinkInterface: 'trm_wwan',
+        radio: 'radio0',
+        ssid: 'Cafe',
+        encryption: 'psk2',
+        key: 'espresso1',
+      );
+      final [
+        station as UciAdd,
+        uplink as UciAdd,
+        order as UciOrder,
+        stop as UciSet,
+      ] = plan.operations;
+      expect(uplink.values['ssid'], 'Cafe');
+      expect(order.sections, hasLength(_travels().length + 1));
+      expect(
+        order.sections.indexOf(station.name!),
+        order.sections.indexOf('sta_hotel') - 1,
+      );
+      expect(stop.section, 'sta_hotel');
+    });
+
+    test('that is the first one ever only saves it', () {
+      final wireless = _travels();
+      wireless.removeWhere((name, _) => name.startsWith('sta_'));
+      final plan = TravelmatePlanner.planConnect(
+        wireless: wireless,
+        travelmate: _travelmate(),
+        uplinkInterface: 'trm_wwan',
+        radio: 'radio0',
+        ssid: 'Cafe',
+        encryption: 'none',
+      );
+      expect(plan.operations, hasLength(2));
+      expect(plan.operations, everyElement(isA<UciAdd>()));
+    });
+  });
+
+  group('forgetting a network', () {
+    List<UciOperation> forget(
+      String ssid, {
+      Map<String, dynamic>? wireless,
+      Map<String, dynamic> global = const {},
+    }) => TravelmatePlanner.planForget(
+      _networks().firstWhere((n) => n.ssid == ssid),
+      wireless: wireless ?? _travels(),
+      travelmate: _travelsTravelmate(global: global),
+    );
+
+    test('removes its station and its uplink', () {
+      final [station as UciRemove, uplink as UciRemove] = forget('Hotel');
+      expect(station.config, 'wireless');
+      expect(station.section, 'sta_hotel');
+      expect(station.option, isNull);
+      expect(uplink.config, 'travelmate');
+      expect(uplink.section, 'up_hotel');
+    });
+
+    test('keeps an uplink another station still uses', () {
+      final wireless = _travels();
+      wireless['copy'] = {...wireless['sta_hotel'] as Map<String, dynamic>};
+      final station = forget('Hotel', wireless: wireless).single as UciRemove;
+      expect(station.section, 'sta_hotel');
+    });
+
+    // Train was added by Travelmate itself, which counts those.
+    test('makes room for another network added by itself', () {
+      final ops = forget('Train', global: {'trm_autoaddcnt': '3'});
+      final count = ops.whereType<UciSet>().single;
+      expect(count.section, 'global');
+      expect(count.values, {'trm_autoaddcnt': '2'});
+    });
+  });
+
+  group('reordering', () {
+    test('trades the places of stations on one radio only', () {
+      const wanted = ['sta_train', 'sta_hotel', 'sta_lounge'];
+      final ops = TravelmatePlanner.planOrder(wanted, wireless: _travels());
+      final order = ops.single as UciOrder;
+      expect(order.sections, [
+        'radio0',
+        'radio1',
+        'default_radio0',
+        'sta_train',
+        'sta_lounge',
+        'sta_hotel',
+      ]);
+    });
+
+    test('takes nothing when the order is the same', () {
+      final sections = [for (final n in _networks()) n.section];
+      expect(
+        TravelmatePlanner.planOrder(sections, wireless: _travels()),
+        isEmpty,
+      );
+    });
+  });
+
+  test('a network Travelmate gave up on is recognised', () {
+    final travelmate = _travelsTravelmate();
+    bool off(String ssid) => TravelmatePlanner.isSwitchedOff(
+      travelmate,
+      radio: 'radio0',
+      ssid: ssid,
+    );
+    expect(off('Train'), isTrue);
+    expect(off('Hotel'), isFalse);
+    expect(off('Never saved'), isFalse);
+  });
+
+  group('the uplink status', () {
+    Map<String, dynamic> devices({Object? signal, bool disabled = false}) => {
+      'radio0': {
+        'interfaces': [
+          {
+            'section': 'default_radio0',
+            'config': {
+              'mode': 'ap',
+              'ssid': 'Travel',
+              'network': ['lan'],
+            },
+          },
+          {
+            'section': 'sta_hotel',
+            'config': {
+              'mode': 'sta',
+              'ssid': 'Hotel',
+              'network': ['trm_wwan'],
+              'disabled': disabled,
+            },
+            'iwinfo': {'signal': signal},
+          },
+        ],
+      },
+    };
+
+    TravelmateStatus status(Map<String, dynamic> devices, {required bool up}) =>
+        TravelmateStatus.parse(
+          wirelessDevices: devices,
+          interfaceDump: {
+            'interface': [
+              {'interface': 'lan', 'up': true},
+              {
+                'interface': 'trm_wwan',
+                'up': up,
+                'ipv4-address': [
+                  if (up) {'address': '10.1.2.3', 'mask': 24},
+                ],
+              },
+            ],
+          },
+          uplinkInterface: 'trm_wwan',
+        );
+
+    test('is connected once the interface is up', () {
+      final now = status(devices(signal: -55), up: true);
+      expect(now.connected, isTrue);
+      expect(now.section, 'sta_hotel');
+      expect(now.radio, 'radio0');
+      expect(now.ssid, 'Hotel');
+      expect(now.signal, -55);
+      expect(now.address, '10.1.2.3');
+    });
+
+    test('is still connecting while it is not', () {
+      final now = status(devices(signal: 0), up: false);
+      expect(now.connected, isFalse);
+      expect(now.ssid, 'Hotel');
+      expect(now.signal, isNull);
+      expect(now.address, isNull);
+    });
+
+    test('is nothing without a station', () {
+      final now = status(devices(disabled: true), up: false);
+      expect(now.connected, isFalse);
+      expect(now.ssid, isNull);
+    });
+  });
 }
+
+/// A travel router with three saved networks, on [inUse] now: Hotel and
+/// Train on radio0, with Lounge, on radio1, between them.
+Map<String, dynamic> _travels({String inUse = 'sta_hotel'}) {
+  Map<String, dynamic> station(
+    String section,
+    String radio,
+    String ssid, {
+    String encryption = 'psk2',
+  }) => {
+    '.type': 'wifi-iface',
+    'device': radio,
+    'mode': 'sta',
+    'network': 'trm_wwan',
+    'ssid': ssid,
+    'encryption': encryption,
+    'disabled': section == inUse ? '0' : '1',
+  };
+  return {
+    'radio0': {'.type': 'wifi-device'},
+    'radio1': {'.type': 'wifi-device'},
+    'default_radio0': {
+      '.type': 'wifi-iface',
+      'device': 'radio0',
+      'mode': 'ap',
+      'network': 'lan',
+      'ssid': 'Travel',
+    },
+    'sta_hotel': station('sta_hotel', 'radio0', 'Hotel'),
+    'sta_lounge': station('sta_lounge', 'radio1', 'Lounge'),
+    'sta_train': station('sta_train', 'radio0', 'Train', encryption: 'none'),
+  };
+}
+
+/// Travelmate's side of [_travels]. It has given up on Train.
+Map<String, dynamic> _travelsTravelmate({
+  Map<String, dynamic> global = const {},
+}) => _travelmate(
+  global: global,
+  uplinks: {
+    for (final (section, radio, ssid) in const [
+      ('up_hotel', 'radio0', 'Hotel'),
+      ('up_lounge', 'radio1', 'Lounge'),
+      ('up_train', 'radio0', 'Train'),
+    ])
+      section: {
+        '.type': 'uplink',
+        'device': radio,
+        'ssid': ssid,
+        'enabled': ssid == 'Train' ? '0' : '1',
+        if (ssid == 'Train') 'opensta': '1',
+      },
+  },
+);
+
+List<TravelmateNetwork> _networks({Map<String, dynamic> global = const {}}) =>
+    TravelmatePlanner.networks(
+      wireless: _travels(),
+      travelmate: _travelsTravelmate(global: global),
+    );
+
+List<String> _names(List<TravelmateNetwork> networks) => [
+  for (final network in networks) network.ssid,
+];
+
+TravelmateSwitch _switch(String ssid, {Map<String, dynamic>? wireless}) =>
+    TravelmatePlanner.planConnectSaved(
+      _networks().firstWhere((n) => n.ssid == ssid),
+      wireless: wireless ?? _travels(),
+      travelmate: _travelsTravelmate(),
+    )!;

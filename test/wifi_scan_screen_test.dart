@@ -3,6 +3,7 @@ import 'package:cupertino_ui/cupertino_ui.dart'
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:luci_mobile/main.dart';
+import 'package:luci_mobile/models/travelmate_network.dart';
 import 'package:luci_mobile/models/uci_change.dart';
 import 'package:luci_mobile/models/wifi_scan_result.dart';
 import 'package:luci_mobile/screens/wifi_scan_screen.dart';
@@ -89,11 +90,11 @@ class _TwoRadios extends AppState {
 class _Travelmate extends TravelmateMutations {
   _Travelmate(super.ref, {this.plan, this.phase = ApplyPhase.confirmed});
 
-  final List<UciOperation>? plan;
+  final TravelmateSwitch? plan;
   final ApplyPhase phase;
 
   @override
-  Future<List<UciOperation>?> planJoin({
+  Future<TravelmateSwitch?> planConnect({
     required String radio,
     required String ssid,
     required String encryption,
@@ -109,7 +110,9 @@ class _Travelmate extends TravelmateMutations {
   }) async => ApplyOutcome(phase: phase, applied: const UciChangeSet.empty());
 }
 
-const _uplink = [
+const _uplink = TravelmateSwitch(_operations, turnedOff: 'Hotel');
+
+const _operations = [
   UciAdd('travelmate', type: 'uplink', values: {'ssid': 'Cafe'}),
 ];
 
@@ -249,15 +252,20 @@ void main() {
     expect(find.text('1 found'), findsOneWidget);
   });
 
-  testWidgets('a network joined on a Travelmate router is saved as an uplink, '
-      'and left for Travelmate to connect to', (tester) async {
+  testWidgets('a network joined on a Travelmate router is left for Travelmate '
+      'to connect to', (tester) async {
     final appState = await _joinCafe(
       tester,
       (ref) => _Travelmate(ref, plan: _uplink),
     );
 
     expect(appState.connectedTo, isEmpty);
-    expect(find.textContaining('Travelmate connects to it'), findsOneWidget);
+    expect(
+      find.textContaining('Travelmate is connecting to “Cafe”'),
+      findsOneWidget,
+    );
+    // The network in use was on another radio, and is off now.
+    expect(find.textContaining('“Hotel” was turned off'), findsOneWidget);
     expect(find.widgetWithText(AdaptiveButton, 'Connect'), findsNothing);
   });
 
@@ -269,7 +277,7 @@ void main() {
     );
 
     expect(appState.connectedTo, isEmpty);
-    expect(find.textContaining('Travelmate connects to it'), findsNothing);
+    expect(find.textContaining('Travelmate is connecting'), findsNothing);
     expect(find.widgetWithText(AdaptiveButton, 'Connect'), findsOneWidget);
   });
 
