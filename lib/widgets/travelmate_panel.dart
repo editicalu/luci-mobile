@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart' show TextInputAction;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -9,12 +10,18 @@ import 'package:luci_mobile/l10n/luci_localizations.dart';
 import 'package:luci_mobile/models/travelmate_network.dart';
 import 'package:luci_mobile/models/uci_change.dart';
 import 'package:luci_mobile/screens/wifi_scan_screen.dart';
+import 'package:luci_mobile/services/uci_changeset_service.dart';
 import 'package:luci_mobile/state/app_state_provider.dart';
 import 'package:luci_mobile/state/travelmate_notifier.dart';
 import 'package:luci_mobile/utils/logger.dart';
 import 'package:luci_mobile/widgets/luci_apply_progress.dart';
 import 'package:luci_mobile/widgets/platform_ui/platform_ui.dart';
 import 'package:luci_mobile/widgets/platform_ui/vocabulary.dart';
+
+/// Writes a change to the router, and says how far that is.
+typedef _Write = Future<ApplyOutcome?> Function(
+  void Function(ApplyPhase phase, Duration remaining)? onPhase,
+);
 
 /// Travelmate's networks, above its switches: what the router is connected
 /// to, the networks saved in it, and those in range to pick from.
@@ -69,21 +76,34 @@ class _TravelmatePanelState extends ConsumerState<TravelmatePanel>
         duration: const Duration(seconds: 6),
       );
 
-  /// Whether the router has taken [ops]; true when there was nothing to do.
-  Future<bool> _apply(List<UciOperation> ops) async {
-    if (ops.isEmpty) return true;
-    final outcome = await runApply(
-      context,
-      work: (progress) => ref
-          .read(travelmateMutationsProvider)
-          .apply(ops, onPhase: progress.update),
-    );
+  /// Whether the router has taken [ops], which [write] writes. Without any
+  /// there is nothing to show for it, unless something is wrong.
+  Future<bool> _apply(List<UciOperation> ops, _Write write) async {
+    final ApplyOutcome? outcome;
+    if (ops.isEmpty) {
+      outcome = await write(null);
+      if (mounted && !(outcome?.succeeded ?? false)) {
+        _report(
+          applyOutcomeMessage(context, outcome),
+          applyOutcomeType(outcome),
+        );
+      }
+    } else {
+      outcome = await runApply(
+        context,
+        work: (progress) => write(progress.update),
+      );
+    }
     return outcome?.succeeded ?? false;
   }
 
-  Future<void> _connectSaved(TravelmateNetwork network) => _run(() async {
+  /// Connects to [network], with a new [password] if there is one.
+  Future<void> _connectSaved(
+    TravelmateNetwork network, {
+    String? password,
+  }) => _run(() async {
     final mutations = ref.read(travelmateMutationsProvider);
-    final plan = await mutations.planConnectSaved(network);
+    final plan = await mutations.planConnectSaved(network, password: password);
     if (!mounted) return;
     if (plan == null) {
       // Removed or changed elsewhere since the page was read.
@@ -91,7 +111,18 @@ class _TravelmatePanelState extends ConsumerState<TravelmatePanel>
       _report(context.l10n.changeFailed, AdaptiveSnackBarType.error);
       return;
     }
-    if (!await _apply(plan.operations) || !mounted) return;
+    final TravelmateTarget target = (radio: network.radio, ssid: network.ssid);
+    final done = await _apply(
+      plan.operations,
+      (onPhase) => mutations.connect(target, plan, onPhase: onPhase),
+    );
+    if (!done) return;
+    // Also when this page is gone: it switches the networks that are off for
+    // this one on again.
+    if (!mounted) {
+      unawaited(mutations.follow(target));
+      return;
+    }
     _report(
       travelmateSwitchText(
         context.l10n,
@@ -100,20 +131,31 @@ class _TravelmatePanelState extends ConsumerState<TravelmatePanel>
       ),
       AdaptiveSnackBarType.info,
     );
-    unawaited(_follow((radio: network.radio, ssid: network.ssid)));
+    unawaited(_follow(target));
   });
+
+  Future<void> _changePassword(TravelmateNetwork network) async {
+    final password = await showAdaptiveFormSheet<String>(
+      context: context,
+      builder: (_) => _PasswordForm(ssid: network.ssid),
+    );
+    if (password == null || !mounted) return;
+    await _connectSaved(network, password: password);
+  }
 
   Future<void> _connectNearby(
     TravelmateNearby nearby,
     List<Map<String, String>> radios,
   ) async {
+    final mutations = ref.read(travelmateMutationsProvider);
     final target = await showWifiConnectSheet(
       context,
       network: nearby.network,
       radioDevices: radios,
       selectedRadio: nearby.radio,
     );
-    if (target != null && mounted) await _follow(target);
+    if (target == null) return;
+    await (mounted ? _follow(target) : mutations.follow(target));
   }
 
   Future<void> _follow(TravelmateTarget target) async {
@@ -122,33 +164,39 @@ class _TravelmatePanelState extends ConsumerState<TravelmatePanel>
       _target = target;
       _order = null;
     });
-    final mutations = ref.read(travelmateMutationsProvider);
-    final outcome = await mutations.follow(
-      target,
-      stopped: () => !mounted || attempt != _attempt,
-    );
+    final outcome = await ref.read(travelmateMutationsProvider).follow(target);
     if (!mounted || attempt != _attempt) return;
     setState(() => _target = null);
-    mutations.refresh();
-    ref.invalidate(travelmateStatusProvider);
     if (outcome == null) return;
 
     final l10n = context.l10n;
-    final ssid = target.ssid;
-    final other = outcome.ssid;
-    switch (outcome.result) {
-      case TravelmateResult.connected:
-        _report(l10n.travelmateConnectedTo(ssid), AdaptiveSnackBarType.success);
-      case TravelmateResult.refused:
-        _report(l10n.travelmateRefused(ssid), AdaptiveSnackBarType.error);
-      case TravelmateResult.other:
-        _report(
-          l10n.travelmateChoseOther(ssid, other ?? ''),
-          AdaptiveSnackBarType.warning,
-        );
-      case TravelmateResult.pending:
-        _report(l10n.travelmatePending(ssid), AdaptiveSnackBarType.warning);
-    }
+    final report = travelmateOutcomeReport(l10n, target.ssid, outcome);
+    final saved = outcome.result == TravelmateResult.refused
+        ? ref
+              .read(travelmateSetupProvider)
+              .value
+              ?.networks
+              .where(
+                (network) =>
+                    network.hasPassword &&
+                    network.radio == target.radio &&
+                    network.ssid == target.ssid,
+              )
+              .firstOrNull
+        : null;
+    AdaptiveSnackBar.show(
+      context,
+      message: report.message,
+      type: report.type,
+      // Time to reach for the button, when there is one.
+      duration: Duration(seconds: saved == null ? 6 : 10),
+      action: saved == null ? null : l10n.travelmateChangePassword,
+      onActionPressed: saved == null
+          ? null
+          : () {
+              if (mounted) unawaited(_changePassword(saved));
+            },
+    );
   }
 
   Future<void> _forget(TravelmateNetwork network) async {
@@ -164,11 +212,13 @@ class _TravelmatePanelState extends ConsumerState<TravelmatePanel>
     if (!confirmed || !mounted) return;
     await _run(() async {
       final mutations = ref.read(travelmateMutationsProvider);
+      // Empty when it is already gone, and the page does not show that yet.
       final ops = await mutations.planForget(network);
       if (!mounted) return;
-      // Already gone; the page just does not show that yet.
-      if (ops.isEmpty) mutations.refresh();
-      final done = await _apply(ops);
+      final done = await _apply(
+        ops,
+        (onPhase) => mutations.apply(ops, onPhase: onPhase),
+      );
       if (done && mounted) setState(() => _order = null);
     });
   }
@@ -177,7 +227,10 @@ class _TravelmatePanelState extends ConsumerState<TravelmatePanel>
     final mutations = ref.read(travelmateMutationsProvider);
     final ops = await mutations.planOrder(order);
     if (!mounted) return;
-    final done = await _apply(ops);
+    final done = await _apply(
+      ops,
+      (onPhase) => mutations.apply(ops, onPhase: onPhase),
+    );
     if (done && mounted) setState(() => _order = null);
   });
 
@@ -307,12 +360,13 @@ class _TravelmatePanelState extends ConsumerState<TravelmatePanel>
             network: network,
             band: _band(radios, network.radio),
             inUse:
-                status != null &&
-                status.connected &&
-                status.section == network.section,
+                status != null && status.connected && network.isUsedIn(status),
             signal: _signalOf(network, status, nearby),
             enabled: _enabled,
             onTap: () => _connectSaved(network),
+            onChangePassword: network.hasPassword
+                ? () => _changePassword(network)
+                : null,
             onForget: () => _forget(network),
             onMoveUp: sameRadio(i, i - 1)
                 ? () => _move(networks, i, i - 1)
@@ -387,7 +441,7 @@ class _TravelmatePanelState extends ConsumerState<TravelmatePanel>
     TravelmateStatus? status,
     List<TravelmateNearby> nearby,
   ) {
-    if (status != null && status.section == network.section) {
+    if (status != null && network.isUsedIn(status)) {
       if (status.signal case final signal?) return signal;
     }
     for (final found in nearby) {
@@ -405,8 +459,70 @@ class _TravelmatePanelState extends ConsumerState<TravelmatePanel>
   }
 }
 
-/// A network Travelmate has saved: tap to connect, and a menu to move or
-/// forget it.
+/// Asks for a new password for a saved network, and pops with it.
+class _PasswordForm extends StatefulWidget {
+  const _PasswordForm({required this.ssid});
+
+  final String ssid;
+
+  @override
+  State<_PasswordForm> createState() => _PasswordFormState();
+}
+
+class _PasswordFormState extends State<_PasswordForm> {
+  final _password = TextEditingController();
+  bool _obscure = true;
+
+  @override
+  void dispose() {
+    _password.dispose();
+    super.dispose();
+  }
+
+  bool get _valid => _password.text.length >= 8;
+
+  void _submit() {
+    if (_valid) Navigator.of(context).pop(_password.text);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final tooShort = _password.text.isNotEmpty && !_valid;
+    return AdaptiveFormSheet(
+      title: l10n.travelmateChangePassword,
+      subtitle: widget.ssid,
+      cancelLabel: l10n.cancel,
+      confirmLabel: l10n.connect,
+      onConfirm: _valid ? _submit : null,
+      grouped: true,
+      child: AdaptiveFormSection(
+        children: [
+          AdaptiveFormTextField(
+            label: l10n.newPassword,
+            controller: _password,
+            obscureText: _obscure,
+            autocorrect: false,
+            enableSuggestions: false,
+            autofocus: true,
+            error: tooShort ? l10n.passwordLengthError : null,
+            textInputAction: TextInputAction.go,
+            suffix: AdaptiveObscureToggle(
+              obscured: _obscure,
+              semanticLabel: _obscure ? l10n.showPassword : l10n.hidePassword,
+              onPressed: () => setState(() => _obscure = !_obscure),
+            ),
+            onChanged: (_) => setState(() {}),
+            onSubmitted: (_) => _submit(),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A network Travelmate has saved: tap to connect, and a menu to change its
+/// password, move it or forget it.
 class _SavedNetworkTile extends StatelessWidget {
   const _SavedNetworkTile({
     required this.network,
@@ -415,6 +531,7 @@ class _SavedNetworkTile extends StatelessWidget {
     required this.signal,
     required this.enabled,
     required this.onTap,
+    required this.onChangePassword,
     required this.onForget,
     required this.onMoveUp,
     required this.onMoveDown,
@@ -428,6 +545,9 @@ class _SavedNetworkTile extends StatelessWidget {
   final int? signal;
   final bool enabled;
   final VoidCallback onTap;
+
+  /// Null for a network without a password to change.
+  final VoidCallback? onChangePassword;
   final VoidCallback onForget;
 
   /// Null where there is no place to move to: Travelmate goes by the order
@@ -511,6 +631,12 @@ class _SavedNetworkTile extends StatelessWidget {
             label: l10n.travelmateMoveDown,
             value: onMoveDown,
             icon: Icons.arrow_downward_rounded,
+          ),
+        if (onChangePassword != null)
+          AdaptivePopupMenuItem<VoidCallback>(
+            label: l10n.travelmateChangePassword,
+            value: onChangePassword,
+            icon: Icons.key,
           ),
         AdaptivePopupMenuItem<VoidCallback>(
           label: l10n.travelmateForget,

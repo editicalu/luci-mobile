@@ -84,6 +84,7 @@ class TravelmatePlanner {
       ssid: values['ssid']?.toString() ?? '',
       bssid: _normalBssid(uciText(values['bssid'])),
       secured: security != 'none' && security != 'owe',
+      hasPassword: security.startsWith('psk') || security.startsWith('sae'),
       enabled: uplink != null && uciBool(uplink.value['enabled']),
     );
   }
@@ -119,29 +120,81 @@ class TravelmatePlanner {
     ),
   );
 
-  /// What makes Travelmate connect to a [saved] network now, with the
-  /// password the router already has. Null when it is no longer there, or
-  /// Travelmate no longer manages its radio.
+  /// What makes Travelmate connect to a [saved] network now, with a new
+  /// [password] or else the one the router has. Null when it is no longer
+  /// there, or Travelmate no longer manages its radio.
   static TravelmateSwitch? planConnectSaved(
     TravelmateNetwork saved, {
     required Map<String, dynamic> wireless,
     required Map<String, dynamic> travelmate,
+    String? password,
   }) {
     final current = _find(saved, wireless: wireless, travelmate: travelmate);
     if (current == null) return null;
+    final station = wireless[current.section] as Map;
     return _switchTo(
       current.section,
       radio: current.radio,
       wireless: wireless,
       travelmate: travelmate,
       uplinkInterface: uplinkInterface(travelmate, current.radio)!,
-      join: _enableUplink(
-        travelmate,
-        current.radio,
-        current.ssid,
-        current.bssid,
-      ),
+      join: [
+        if (password != null && station['key']?.toString() != password)
+          UciSet(
+            'wireless',
+            section: current.section,
+            values: {'key': password},
+          ),
+        ..._enableUplink(
+          travelmate,
+          current.radio,
+          current.ssid,
+          current.bssid,
+        ),
+      ],
     );
+  }
+
+  /// What switches the networks in [off] on again, which [planConnect] had
+  /// switched off for an attempt that has ended. [connectedOn] is the radio
+  /// of the network it was for, when that is the one in use now.
+  ///
+  /// Travelmate starts over when its config changes, and then stays with a
+  /// network that works. Only with "prefer better networks" on does it leave
+  /// that for one on a radio it tries earlier, which would undo the user's
+  /// choice; those stay off.
+  static ({List<UciOperation> operations, List<TravelmateNetwork> stayOff})
+  planSwitchOn(
+    Iterable<TravelmateNetwork> off, {
+    required Map<String, dynamic> wireless,
+    required Map<String, dynamic> travelmate,
+    String? connectedOn,
+  }) {
+    final global = travelmate['global'];
+    final prefersBetter = global is Map && uciBool(global['trm_proactive']);
+    final better = connectedOn != null && prefersBetter
+        ? _radiosBefore(connectedOn, wireless: wireless, travelmate: travelmate)
+        : const <String>{};
+    final operations = <UciOperation>[];
+    final stayOff = <TravelmateNetwork>[];
+    for (final network in off) {
+      final uplink = _uplink(
+        travelmate,
+        network.radio,
+        network.ssid,
+        network.bssid,
+      );
+      // Forgotten since, or already on.
+      if (uplink == null || uciBool(uplink.value['enabled'])) continue;
+      if (better.contains(network.radio)) {
+        stayOff.add(network);
+        continue;
+      }
+      operations.add(
+        UciSet(config, section: uplink.key, values: const {'enabled': '1'}),
+      );
+    }
+    return (operations: operations, stayOff: stayOff);
   }
 
   /// Removes a [saved] network: its station, and the uplink that goes with
@@ -255,14 +308,20 @@ class TravelmatePlanner {
     final behind =
         position < 0 || position > before.indexWhere(rivals.contains);
 
-    // A radio Travelmate tries earlier would win whatever the order, so a
-    // network in use there has to be switched off as well.
-    final elsewhere = <MapEntry<String, Map<String, dynamic>>>[];
-    for (final station in inUse) {
-      if (uciText(station.value['device']) == radio) continue;
+    // A radio Travelmate tries earlier wins whatever the order, in use or
+    // not, so every network it could choose there has to be off meanwhile.
+    final earlier = _radiosBefore(
+      radio,
+      wireless: wireless,
+      travelmate: travelmate,
+    );
+    final inTheWay = <String, TravelmateNetwork>{};
+    for (final station in others) {
+      final its = uciText(station.value['device']);
+      if (its == null || !earlier.contains(its)) continue;
       final uplink = _uplinkOf(travelmate, station.value);
       if (uplink == null || !uciBool(uplink.value['enabled'])) continue;
-      elsewhere.add(uplink);
+      inTheWay[uplink.key] = _network(station, its, travelmate);
     }
     return TravelmateSwitch([
       ...join,
@@ -273,10 +332,20 @@ class TravelmatePlanner {
           section: station.key,
           values: const {'disabled': '1'},
         ),
-      for (final uplink in elsewhere)
-        UciSet(config, section: uplink.key, values: const {'enabled': '0'}),
-    ], turnedOff: elsewhere.firstOrNull?.value['ssid']?.toString());
+      for (final uplink in inTheWay.keys)
+        UciSet(config, section: uplink, values: const {'enabled': '0'}),
+    ], turnedOff: inTheWay.values.toList());
   }
+
+  /// The radios Travelmate tries before [radio].
+  static Set<String> _radiosBefore(
+    String radio, {
+    required Map<String, dynamic> wireless,
+    required Map<String, dynamic> travelmate,
+  }) => managedRadios(
+    wireless: wireless,
+    travelmate: travelmate,
+  ).takeWhile((other) => other != radio).toSet();
 
   /// The operations that make [ssid] an enabled uplink on [radio].
   ///

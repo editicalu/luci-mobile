@@ -209,8 +209,13 @@ enum TravelmateResult {
   pending,
 }
 
-/// [TravelmateResult], with the network connected to when it is another.
-typedef TravelmateOutcome = ({TravelmateResult result, String? ssid});
+/// [TravelmateResult], with the network connected to when it is another, and
+/// the networks that were switched off for the attempt and still are.
+typedef TravelmateOutcome = ({
+  TravelmateResult result,
+  String? ssid,
+  List<String> stillOff,
+});
 
 final travelmateMutationsProvider = Provider<TravelmateMutations>(
   TravelmateMutations.new,
@@ -221,6 +226,12 @@ class TravelmateMutations {
   TravelmateMutations(this.ref);
 
   final Ref ref;
+
+  /// The networks switched off for an attempt that has not ended, by router.
+  final Map<String, List<TravelmateNetwork>> _off = {};
+
+  /// Counts the attempts to connect: a newer one ends those before it.
+  int _attempt = 0;
 
   /// What connecting to this network takes on a router where Travelmate
   /// manages [radio], or null where it does not and the app connects by
@@ -241,11 +252,9 @@ class TravelmateMutations {
     final api = ref.read(apiServiceProvider);
     if (session == null || api == null) return null;
 
+    // Only a hint: a config whose probe timed out is not among them either.
     final caps = await ref.read(capabilitiesProvider.future);
-    final probed = caps.isProbed && !caps.probeFailed;
-    if (probed && !caps.uciConfigs.contains(TravelmatePlanner.config)) {
-      return null;
-    }
+    final installed = caps.uciConfigs.contains(TravelmatePlanner.config);
 
     final Map<String, dynamic> travelmate;
     try {
@@ -256,6 +265,9 @@ class TravelmateMutations {
       );
     } on RpcException catch (e) {
       if (e.isNotFound) return null;
+      // How a router without Travelmate answers: nothing there grants access
+      // to its config. By status, as a session that ended is denied too.
+      if (e.status == 6 && !installed) return null;
       rethrow;
     }
     final uplinkInterface = TravelmatePlanner.uplinkInterface(
@@ -277,16 +289,19 @@ class TravelmateMutations {
     );
   }
 
-  /// What connecting to a [saved] network takes, or null when the router no
-  /// longer has it.
-  Future<TravelmateSwitch?> planConnectSaved(TravelmateNetwork saved) =>
-      _withConfigs(
-        (wireless, travelmate) => TravelmatePlanner.planConnectSaved(
-          saved,
-          wireless: wireless,
-          travelmate: travelmate,
-        ),
-      );
+  /// What connecting to a [saved] network takes, with a new [password] if
+  /// there is one, or null when the router no longer has it.
+  Future<TravelmateSwitch?> planConnectSaved(
+    TravelmateNetwork saved, {
+    String? password,
+  }) => _withConfigs(
+    (wireless, travelmate) => TravelmatePlanner.planConnectSaved(
+      saved,
+      wireless: wireless,
+      travelmate: travelmate,
+      password: password,
+    ),
+  );
 
   /// What forgetting a [saved] network takes; nothing when the router no
   /// longer has it.
@@ -329,14 +344,119 @@ class TravelmateMutations {
     List<UciOperation> ops, {
     void Function(ApplyPhase phase, Duration remaining)? onPhase,
   }) async {
-    final outcome = await applyUciOperations(
-      ref,
-      ops,
-      describe: 'Travelmate uplink',
-      onPhase: onPhase,
-    );
+    final outcome = await _write(ops, onPhase: onPhase);
     if (ref.mounted) refresh();
     return outcome;
+  }
+
+  /// Applies [plan], so that Travelmate connects to [target]. [follow] is
+  /// what comes next: it says how that ends, and switches the networks that
+  /// had to go off for it on again.
+  Future<ApplyOutcome?> connect(
+    TravelmateTarget target,
+    TravelmateSwitch plan, {
+    void Function(ApplyPhase phase, Duration remaining)? onPhase,
+  }) async {
+    final router = ref.read(sessionProvider)?.routerId;
+    if (router == null) return null;
+    final attempt = ++_attempt;
+    // Whatever becomes of it: a change that was not confirmed can be in
+    // effect all the same. An attempt this one cuts short leaves its own.
+    _off[router] = [...?_off[router], ...plan.turnedOff];
+
+    var applied = false;
+    try {
+      final outcome = await _write(plan.operations, onPhase: onPhase);
+      applied = outcome?.succeeded ?? false;
+      return outcome;
+    } finally {
+      if (applied) {
+        _off[router]?.removeWhere(
+          (network) =>
+              network.radio == target.radio && network.ssid == target.ssid,
+        );
+      } else {
+        // Nobody follows this one.
+        unawaited(_switchBackOn(router, over: () => _isOver(attempt, router)));
+      }
+    }
+  }
+
+  /// Applies [ops]. Without any there is nothing to write, which is only good
+  /// news when no failed change was left behind: the router includes those in
+  /// what it reads back, so they look as if they were in effect.
+  Future<ApplyOutcome?> _write(
+    List<UciOperation> ops, {
+    void Function(ApplyPhase phase, Duration remaining)? onPhase,
+  }) async {
+    if (ops.isNotEmpty) {
+      return applyUciOperations(
+        ref,
+        ops,
+        describe: 'Travelmate uplink',
+        onPhase: onPhase,
+      );
+    }
+    final session = ref.read(sessionProvider);
+    final service = ref.read(uciChangesetServiceProvider);
+    if (session == null || service == null) return null;
+    final staged = await service.pending(session);
+    final left = staged.configs.intersection(const {
+      'wireless',
+      TravelmatePlanner.config,
+    });
+    return ApplyOutcome(
+      phase: left.isEmpty ? ApplyPhase.confirmed : ApplyPhase.failed,
+      applied: const UciChangeSet.empty(),
+      stillStaged: left,
+    );
+  }
+
+  /// Whether [attempt] is no longer the one to finish, on [router]. Being
+  /// logged out does not end it: the app logs in again by itself.
+  bool _isOver(int attempt, String router) {
+    if (!ref.mounted || attempt != _attempt) return true;
+    final session = ref.read(sessionProvider);
+    return session != null && session.routerId != router;
+  }
+
+  /// Switches the networks in [_off] on again, and returns those that stay
+  /// off. Several tries: the router's radios may be restarting, and the phone
+  /// may well be on one of them.
+  Future<List<TravelmateNetwork>> _switchBackOn(
+    String router, {
+    required bool Function() over,
+    String? connectedOn,
+    Duration interval = const Duration(seconds: 5),
+    int tries = 6,
+  }) async {
+    for (var i = 0; i < tries; i++) {
+      final off = _off[router] ?? const <TravelmateNetwork>[];
+      if (off.isEmpty) return const [];
+      if (i > 0) await Future<void>.delayed(interval);
+      // The next attempt has taken them over.
+      if (over()) return const [];
+      try {
+        final plan = await _withConfigs(
+          (wireless, travelmate) => TravelmatePlanner.planSwitchOn(
+            off,
+            wireless: wireless,
+            travelmate: travelmate,
+            connectedOn: connectedOn,
+          ),
+        );
+        if (plan == null || over()) continue;
+        final outcome = await _write(plan.operations);
+        if (over()) return const [];
+        if (outcome?.succeeded ?? false) {
+          _off.remove(router);
+          return plan.stayOff;
+        }
+      } catch (e, stack) {
+        Logger.exception('Could not switch networks on again', e, stack);
+      }
+    }
+    return over() ? const [] : _off.remove(router) ?? const [];
   }
 
   /// Reads the saved networks and the switches again.
@@ -345,23 +465,83 @@ class TravelmateMutations {
     ref.invalidate(addonProvider(AddonCatalog.travelmate));
   }
 
-  /// Watches Travelmate connect to [target], for about two minutes: it can
-  /// take one to start looking, and a wrong password only shows once its
-  /// attempts have run out. Null when [stopped] says nobody is waiting.
+  /// Sees an attempt to connect to [target] through, for about two minutes:
+  /// Travelmate can take one to start looking, and a wrong password only
+  /// shows once its attempts have run out. Then switches the networks that
+  /// went off for it on again, also when the page that asked is gone.
+  ///
+  /// Null when a newer attempt took its place, or Travelmate was switched off
+  /// meanwhile.
   Future<TravelmateOutcome?> follow(
     TravelmateTarget target, {
-    required bool Function() stopped,
     Duration interval = const Duration(seconds: 5),
     int polls = 24,
   }) async {
+    final router = ref.read(sessionProvider)?.routerId;
+    if (router == null) return null;
+    final attempt = ++_attempt;
+    bool over() => _isOver(attempt, router);
+
+    final seen = await _watch(
+      target,
+      over: over,
+      // Switching networks on restarts Travelmate, which is not done yet
+      // when the uplink comes up: it goes on to the login page and the VPN.
+      sightings: (_off[router] ?? const []).isEmpty ? 1 : 2,
+      interval: interval,
+      polls: polls,
+    );
+    if (over()) return null;
+    final stillOff = await _switchBackOn(
+      router,
+      over: over,
+      connectedOn: seen?.result == TravelmateResult.connected
+          ? target.radio
+          : null,
+      interval: interval,
+    );
+    if (over()) return null;
+
+    refresh();
+    ref.invalidate(travelmateStatusProvider);
+    unawaited(_refreshDashboard());
+    if (seen == null) return null;
+    return (
+      result: seen.result,
+      ssid: seen.ssid,
+      stillOff: [for (final network in stillOff) network.ssid],
+    );
+  }
+
+  /// The scanner takes its interfaces from the dashboard's data, and the
+  /// Interfaces page shows it: the station's moved with the switch.
+  Future<void> _refreshDashboard() async {
+    try {
+      await ref.read(appStateProvider).fetchDashboardData();
+    } catch (e, stack) {
+      Logger.exception('Refresh after a Travelmate switch failed', e, stack);
+    }
+  }
+
+  /// Watches Travelmate until it is connected to [target], [sightings] times
+  /// in a row, or it is clear that it will not be.
+  Future<({TravelmateResult result, String? ssid})?> _watch(
+    TravelmateTarget target, {
+    required bool Function() over,
+    required int sightings,
+    required Duration interval,
+    required int polls,
+  }) async {
     String? elsewhere;
     var seenElsewhere = 0;
+    var seenConnected = 0;
+    var shown = false;
     for (var i = 0; i < polls; i++) {
       await Future<void>.delayed(interval);
-      if (stopped() || !ref.mounted) return null;
+      if (over()) return null;
       final session = ref.read(sessionProvider);
       final api = ref.read(apiServiceProvider);
-      if (session == null || api == null) return null;
+      if (session == null || api == null) continue;
 
       try {
         final travelmate = await uciConfigValues(
@@ -377,11 +557,17 @@ class TravelmateMutations {
         if (interface == null) return null;
 
         final status = await _readStatus(api, session, interface);
-        if (stopped()) return null;
+        if (over()) return null;
+        // The page can show what the switch changed, now that the router
+        // answers.
+        if (!shown) refresh();
+        shown = true;
         final connected = status.connected ? status.ssid : null;
         if (connected == target.ssid && status.radio == target.radio) {
+          if (++seenConnected < sightings) continue;
           return (result: TravelmateResult.connected, ssid: target.ssid);
         }
+        seenConnected = 0;
         if (TravelmatePlanner.isSwitchedOff(
           travelmate,
           radio: target.radio,

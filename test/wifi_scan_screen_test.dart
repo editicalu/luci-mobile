@@ -88,10 +88,18 @@ class _TwoRadios extends AppState {
 
 /// Travelmate's answer to a join: [plan], and how applying it ends.
 class _Travelmate extends TravelmateMutations {
-  _Travelmate(super.ref, {this.plan, this.phase = ApplyPhase.confirmed});
+  _Travelmate(
+    super.ref, {
+    this.plan,
+    this.phase = ApplyPhase.confirmed,
+    this.outcome,
+  });
 
   final TravelmateSwitch? plan;
   final ApplyPhase phase;
+
+  /// How connecting ends, a while later.
+  final TravelmateOutcome? outcome;
 
   @override
   Future<TravelmateSwitch?> planConnect({
@@ -104,13 +112,30 @@ class _Travelmate extends TravelmateMutations {
   }) async => plan;
 
   @override
-  Future<ApplyOutcome?> apply(
-    List<UciOperation> ops, {
+  Future<ApplyOutcome?> connect(
+    TravelmateTarget target,
+    TravelmateSwitch plan, {
     void Function(ApplyPhase phase, Duration remaining)? onPhase,
   }) async => ApplyOutcome(phase: phase, applied: const UciChangeSet.empty());
+
+  @override
+  Future<TravelmateOutcome?> follow(
+    TravelmateTarget target, {
+    Duration interval = Duration.zero,
+    int polls = 0,
+  }) async {
+    if (outcome == null) return null;
+    await Future<void>.delayed(const Duration(minutes: 1));
+    return outcome;
+  }
 }
 
-const _uplink = TravelmateSwitch(_operations, turnedOff: 'Hotel');
+const _uplink = TravelmateSwitch(
+  _operations,
+  turnedOff: [
+    TravelmateNetwork(section: 'sta', radio: 'radio0', ssid: 'Hotel'),
+  ],
+);
 
 const _operations = [
   UciAdd('travelmate', type: 'uplink', values: {'ssid': 'Cafe'}),
@@ -264,9 +289,34 @@ void main() {
       find.textContaining('Travelmate is connecting to “Cafe”'),
       findsOneWidget,
     );
-    // The network in use was on another radio, and is off now.
-    expect(find.textContaining('“Hotel” was turned off'), findsOneWidget);
+    // The network in use was on another radio, and is off meanwhile.
+    expect(
+      find.textContaining('Turned off while it connects: Hotel'),
+      findsOneWidget,
+    );
     expect(find.widgetWithText(AdaptiveButton, 'Connect'), findsNothing);
+  });
+
+  testWidgets('the scanner says how Travelmate got on', (tester) async {
+    await _joinCafe(
+      tester,
+      (ref) => _Travelmate(
+        ref,
+        plan: _uplink,
+        outcome: (
+          result: TravelmateResult.refused,
+          ssid: null,
+          stillOff: const [],
+        ),
+      ),
+    );
+    await tester.pump(const Duration(minutes: 1));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.textContaining('Could not connect to “Cafe”'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('an uplink the router did not take keeps the form open and '

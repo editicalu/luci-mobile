@@ -50,6 +50,10 @@ class _AddonScreenState extends ConsumerState<AddonScreen> {
   String? _selectedSection;
   bool _busy = false;
 
+  /// Whether the settings showing were read in the session in use now, and
+  /// not in one on another router.
+  bool _current = false;
+
   @override
   void dispose() {
     for (final c in _controllers.values) {
@@ -112,6 +116,23 @@ class _AddonScreenState extends ConsumerState<AddonScreen> {
     final spec = widget.spec;
     final gate = ref.watch(featureProvider(AddonCatalog.feature(spec.addon)));
     final async = ref.watch(addonProvider(spec));
+    if (async.isReloading) {
+      _current = false;
+    } else if (async.hasValue && !async.hasError && !async.isLoading) {
+      _current = true;
+    }
+    // Reading them again can fail while they are showing, such as when a
+    // change restarts the router's radios. They stay then, with what the
+    // header is doing, and the failure is only reported.
+    ref.listen(addonProvider(spec), (_, next) {
+      final error = next.error;
+      if (!_current || next.isLoading || error == null) return;
+      AdaptiveSnackBar.show(
+        context,
+        message: apiErrorText(context, error),
+        type: AdaptiveSnackBarType.error,
+      );
+    });
 
     // iOS lays an add-on's settings out as grouped rows, on the grouped
     // background.
@@ -128,6 +149,7 @@ class _AddonScreenState extends ConsumerState<AddonScreen> {
       body: AdaptiveRefreshIndicator(
         onRefresh: () async => ref.invalidate(addonProvider(spec)),
         child: async.when(
+          skipError: _current,
           loading: () => const Padding(
             padding: EdgeInsets.all(LuciSpacing.md),
             child: LuciCardSkeleton(contentLines: 5),

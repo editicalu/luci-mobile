@@ -42,6 +42,40 @@ Future<void> _pumpSqm(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+/// Shows SQM's settings, whose reads give [answers] in turn; null fails.
+Future<void> _pumpReads(
+  WidgetTester tester,
+  List<List<AddonSection>?> answers,
+) async {
+  PlatformUiCapabilities.debugPlatformOverride = TargetPlatform.android;
+  tester.view
+    ..physicalSize = const Size(1800, 4200)
+    ..devicePixelRatio = 3;
+  addTearDown(tester.view.reset);
+  final left = [...answers];
+  await tester.pumpWidget(
+    ProviderScope(
+      retry: (_, _) => null,
+      overrides: [
+        addonProvider(AddonCatalog.sqm).overrideWith(
+          (ref) async => left.removeAt(0) ?? (throw Exception('timeout')),
+        ),
+        featureProvider(RouterFeature.sqm)
+            .overrideWithValue(const FeatureAvailability.available()),
+      ],
+      child: const MaterialApp(home: AddonScreen(spec: AddonCatalog.sqm)),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+Future<void> _readAgain(WidgetTester tester) async {
+  ProviderScope.containerOf(
+    tester.element(find.byType(AddonScreen)),
+  ).invalidate(addonProvider(AddonCatalog.sqm));
+  await tester.pumpAndSettle();
+}
+
 AdaptiveButton _save(WidgetTester tester) =>
     tester.widget(find.widgetWithText(AdaptiveButton, 'Save'));
 
@@ -55,6 +89,36 @@ void main() {
     expect(find.byType(TextField), findsNWidgets(2));
     expect(find.byType(DropdownButtonFormField<String>), findsNWidgets(2));
     expect(find.byType(AdaptiveFormSection), findsNothing);
+  });
+
+  // A change can restart the router's radios, right when they are read again.
+  testWidgets('settings that cannot be read again stay, and it says why', (
+    tester,
+  ) async {
+    await _pumpReads(tester, [
+      [_queue],
+      null,
+    ]);
+    expect(find.byType(TextField), findsNWidgets(2));
+
+    await _readAgain(tester);
+    expect(find.byType(TextField), findsNWidgets(2));
+    expect(find.byType(SnackBar), findsOneWidget);
+  });
+
+  testWidgets('settings that were never read give way to the reason', (
+    tester,
+  ) async {
+    await _pumpReads(tester, [
+      null,
+      [_queue],
+    ]);
+    expect(find.byType(TextField), findsNothing);
+    expect(find.byType(SnackBar), findsNothing);
+    expect(find.text('Retry'), findsOneWidget);
+
+    await _readAgain(tester);
+    expect(find.byType(TextField), findsNWidgets(2));
   });
 
   testWidgets('before iOS 26: a group per setting, its explanation under it, '

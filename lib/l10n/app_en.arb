@@ -585,6 +585,7 @@
   "travelmateMoveDown": "Move down",
   "travelmateSaveOrder": "Save order",
   "travelmateForget": "Forget",
+  "travelmateChangePassword": "Change password",
   "travelmateForgetTitle": "Forget “{ssid}”?",
   "@travelmateForgetTitle": {
     "placeholders": {
@@ -602,10 +603,18 @@
       }
     }
   },
-  "travelmateTurnedOff": "“{ssid}” was turned off so that Travelmate does not go back to it. Tap it under Saved networks to use it again.",
+  "travelmateOffMeanwhile": "Turned off while it connects: {networks}. Keep the app open so that they are turned back on.",
+  "@travelmateOffMeanwhile": {
+    "placeholders": {
+      "networks": {
+        "type": "String"
+      }
+    }
+  },
+  "travelmateTurnedOff": "Still turned off: {networks}. Tap one under Saved networks to use it again.",
   "@travelmateTurnedOff": {
     "placeholders": {
-      "ssid": {
+      "networks": {
         "type": "String"
       }
     }
@@ -637,7 +646,7 @@
       }
     }
   },
-  "travelmatePending": "Not connected to “{ssid}” yet. Travelmate keeps trying.",
+  "travelmatePending": "Not connected to “{ssid}” yet. Travelmate keeps trying your saved networks.",
   "@travelmatePending": {
     "placeholders": {
       "ssid": {
