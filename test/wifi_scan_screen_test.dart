@@ -313,10 +313,7 @@ void main() {
     await tester.pump(const Duration(minutes: 1));
     await tester.pumpAndSettle();
 
-    expect(
-      find.textContaining('Could not connect to “Cafe”'),
-      findsOneWidget,
-    );
+    expect(find.textContaining('Could not connect to “Cafe”'), findsOneWidget);
   });
 
   testWidgets('an uplink the router did not take keeps the form open and '

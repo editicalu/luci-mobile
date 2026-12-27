@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:luci_mobile/main.dart';
@@ -1148,11 +1150,8 @@ class _ConnectBottomSheetState extends ConsumerState<_ConnectBottomSheet> {
           : await LuciApplyProgressDialog.run<ApplyOutcome?>(
               context,
               progress: progress,
-              work: () => travelmate.connect(
-                target,
-                uplink,
-                onPhase: progress.update,
-              ),
+              work: () =>
+                  travelmate.connect(target, uplink, onPhase: progress.update),
             );
     } catch (e, stack) {
       Logger.exception('Could not switch the Travelmate uplink', e, stack);
@@ -1165,7 +1164,11 @@ class _ConnectBottomSheetState extends ConsumerState<_ConnectBottomSheet> {
     } finally {
       progress.dispose();
     }
-    if (!mounted) return;
+    if (!mounted) {
+      // Nobody is left to hand it to, and other networks may be off for it.
+      if (outcome?.succeeded ?? false) unawaited(travelmate.follow(target));
+      return;
+    }
     if (outcome == null || !outcome.succeeded) {
       setState(() {
         _isConnecting = false;

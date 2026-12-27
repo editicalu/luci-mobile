@@ -342,12 +342,7 @@ class _TravelRouter extends MockApiService {
     final rows = <String, List<List<String>>>{};
     for (final (target, section, options) in staged) {
       for (final MapEntry(:key, :value) in options.entries) {
-        rows.putIfAbsent(target, () => []).add([
-          'set',
-          section,
-          key,
-          '$value',
-        ]);
+        rows.putIfAbsent(target, () => []).add(['set', section, key, '$value']);
       }
     }
     return rows;
@@ -490,11 +485,7 @@ void main() {
     for (final error in [
       Exception('timeout'),
       // The session has ended.
-      const RpcException(
-        object: 'uci',
-        method: 'get',
-        detail: 'Access denied',
-      ),
+      const RpcException(object: 'uci', method: 'get', detail: 'Access denied'),
     ]) {
       await expectLater(
         _plan(_Router(installed: false, readError: error)),

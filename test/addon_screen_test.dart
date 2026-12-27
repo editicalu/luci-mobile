@@ -70,9 +70,8 @@ Future<void> _pumpReads(
 }
 
 Future<void> _readAgain(WidgetTester tester) async {
-  ProviderScope.containerOf(
-    tester.element(find.byType(AddonScreen)),
-  ).invalidate(addonProvider(AddonCatalog.sqm));
+  ProviderScope.containerOf(tester.element(find.byType(AddonScreen)))
+      .invalidate(addonProvider(AddonCatalog.sqm));
   await tester.pumpAndSettle();
 }
 
