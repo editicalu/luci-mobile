@@ -126,8 +126,8 @@ class AddonCatalog {
     ],
   );
 
-  /// The switches only. Uplinks are added by joining a network from the
-  /// Wi-Fi scanner, and the interface is Travelmate's own wizard's job.
+  /// The switches only. Networks have a panel of their own above them, and
+  /// the interface is Travelmate's own wizard's job.
   static const travelmate = AddonSpec(
     addon: Addon.travelmate,
     config: 'travelmate',

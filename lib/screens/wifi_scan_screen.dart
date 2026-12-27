@@ -1,12 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:luci_mobile/main.dart';
-import 'package:luci_mobile/models/uci_change.dart';
+import 'package:luci_mobile/models/travelmate_network.dart';
 import 'package:luci_mobile/models/wifi_scan_result.dart';
 import 'package:luci_mobile/design/luci_design_system.dart';
 import 'package:luci_mobile/services/uci_changeset_service.dart';
 import 'package:luci_mobile/state/app_state.dart';
 import 'package:luci_mobile/state/travelmate_notifier.dart';
+import 'package:luci_mobile/l10n/app_localizations.dart';
 import 'package:luci_mobile/l10n/failure_text.dart';
 import 'package:luci_mobile/l10n/luci_localizations.dart';
 import 'package:luci_mobile/utils/logger.dart';
@@ -29,6 +30,43 @@ String _encryptionDescription(
   BuildContext context,
   WifiEncryption encryption,
 ) => encryption.isOpen ? context.l10n.encryptionNone : encryption.description;
+
+/// Asks what connecting to [network] needs, and connects to it.
+///
+/// Completes with the network handed to Travelmate, on a radio it manages,
+/// or null when the app connected by itself or the user did not connect.
+Future<TravelmateTarget?> showWifiConnectSheet(
+  BuildContext context, {
+  required WifiScanResult network,
+  required List<Map<String, String>> radioDevices,
+  required String? selectedRadio,
+}) => showAdaptiveFormSheet<TravelmateTarget>(
+  context: context,
+  material: const AdaptiveFormMaterialPresentation.bottomSheet(
+    // The sheet draws its own handle.
+    showDragHandle: false,
+    useSafeArea: true,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+    ),
+  ),
+  builder: (context) => _ConnectBottomSheet(
+    network: network,
+    radioDevices: radioDevices,
+    selectedDevice: selectedRadio,
+  ),
+);
+
+/// What to tell the user once Travelmate has been told to switch to [ssid];
+/// [turnedOff] is the network that had to be switched off for it.
+String travelmateSwitchText(
+  AppLocalizations l10n,
+  String ssid, {
+  String? turnedOff,
+}) => [
+  l10n.travelmateConnecting(ssid),
+  if (turnedOff != null) l10n.travelmateTurnedOff(turnedOff),
+].join(' ');
 
 class WifiScanScreen extends ConsumerStatefulWidget {
   const WifiScanScreen({super.key});
@@ -199,21 +237,11 @@ class _WifiScanScreenState extends ConsumerState<WifiScanScreen>
   }
 
   void _showConnectDialog(WifiScanResult network) {
-    showAdaptiveFormSheet<void>(
-      context: context,
-      material: const AdaptiveFormMaterialPresentation.bottomSheet(
-        // The sheet draws its own handle.
-        showDragHandle: false,
-        useSafeArea: true,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-        ),
-      ),
-      builder: (context) => _ConnectBottomSheet(
-        network: network,
-        radioDevices: _radioDevices,
-        selectedDevice: _selectedRadio,
-      ),
+    showWifiConnectSheet(
+      context,
+      network: network,
+      radioDevices: _radioDevices,
+      selectedRadio: _selectedRadio,
     );
   }
 
@@ -585,7 +613,7 @@ class _WifiScanScreenState extends ConsumerState<WifiScanScreen>
 
     if (PlatformUiCapabilities.isIOS) {
       final found = context.l10n.networksFound(_scanResults.length);
-      Widget row(WifiScanResult network) => _WifiNetworkTile(
+      Widget row(WifiScanResult network) => WifiNetworkTile(
         network: network,
         onTap: () => _showConnectDialog(network),
       );
@@ -639,7 +667,7 @@ class _WifiScanScreenState extends ConsumerState<WifiScanScreen>
 
         // Visible networks
         ...visibleNetworks.map(
-          (network) => _WifiNetworkTile(
+          (network) => WifiNetworkTile(
             network: network,
             onTap: () => _showConnectDialog(network),
           ),
@@ -660,7 +688,7 @@ class _WifiScanScreenState extends ConsumerState<WifiScanScreen>
             ),
           ),
           ...hiddenNetworks.map(
-            (network) => _WifiNetworkTile(
+            (network) => WifiNetworkTile(
               network: network,
               onTap: () => _showConnectDialog(network),
             ),
@@ -675,17 +703,28 @@ class _WifiScanScreenState extends ConsumerState<WifiScanScreen>
 // WiFi Network List Tile
 // ──────────────────────────────────────────────────────────────────
 
-class _WifiNetworkTile extends StatelessWidget {
+/// A network a scan found: its signal, band, channel and security.
+class WifiNetworkTile extends StatelessWidget {
   final WifiScanResult network;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
-  const _WifiNetworkTile({required this.network, required this.onTap});
+  /// Around the card on Android.
+  final EdgeInsets margin;
+
+  const WifiNetworkTile({
+    super.key,
+    required this.network,
+    required this.onTap,
+    this.margin = const EdgeInsets.symmetric(
+      horizontal: LuciSpacing.md,
+      vertical: 4,
+    ),
+  });
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    final signalColor = _getSignalColor(colorScheme);
     final title = network.ssid.isNotEmpty
         ? network.ssid
         : context.l10n.hiddenNetwork;
@@ -699,9 +738,8 @@ class _WifiNetworkTile extends StatelessWidget {
       // As a row of iOS's Wi-Fi list: its security on the right, in red
       // for an open network, and a chevron to connect.
       return AdaptiveListRow(
-        leading: _SignalIcon(
-          bars: network.signalBars,
-          color: signalColor,
+        leading: WifiSignalIcon(
+          signal: network.signal,
           hasLock: network.encryption.enabled,
         ),
         title: title,
@@ -720,10 +758,7 @@ class _WifiNetworkTile extends StatelessWidget {
       );
     }
     return Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: LuciSpacing.md,
-        vertical: 4,
-      ),
+      padding: margin,
       child: Card(
         elevation: 1,
         margin: EdgeInsets.zero,
@@ -746,9 +781,8 @@ class _WifiNetworkTile extends StatelessWidget {
             child: Row(
               children: [
                 // Signal strength icon
-                _SignalIcon(
-                  bars: network.signalBars,
-                  color: signalColor,
+                WifiSignalIcon(
+                  signal: network.signal,
                   hasLock: network.encryption.enabled,
                 ),
                 const SizedBox(width: 14),
@@ -812,34 +846,28 @@ class _WifiNetworkTile extends StatelessWidget {
       ),
     );
   }
-
-  Color _getSignalColor(ColorScheme colorScheme) {
-    if (network.signal >= -50) return Colors.green;
-    if (network.signal >= -60) return Colors.lightGreen;
-    if (network.signal >= -70) return Colors.orange;
-    if (network.signal >= -80) return Colors.deepOrange;
-    return colorScheme.error;
-  }
 }
 
 // ──────────────────────────────────────────────────────────────────
 // Signal strength icon with bars
 // ──────────────────────────────────────────────────────────────────
 
-class _SignalIcon extends StatelessWidget {
-  final int bars;
-  final Color color;
+/// A network's signal as an icon, with a lock when it is secured.
+class WifiSignalIcon extends StatelessWidget {
+  /// In dBm, or null while it is unknown, such as for a network out of range.
+  final int? signal;
   final bool hasLock;
 
-  const _SignalIcon({
-    required this.bars,
-    required this.color,
+  const WifiSignalIcon({
+    super.key,
+    required this.signal,
     required this.hasLock,
   });
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    final color = _color(colorScheme);
     return SizedBox(
       width: 36,
       height: 36,
@@ -855,7 +883,7 @@ class _SignalIcon extends StatelessWidget {
             ),
           ),
           // Use built-in WiFi icons based on signal level
-          Icon(_getWifiIcon(), size: 22, color: color),
+          Icon(_icon, size: 22, color: color),
           // Lock indicator
           if (hasLock)
             Positioned(
@@ -880,19 +908,21 @@ class _SignalIcon extends StatelessWidget {
     );
   }
 
-  IconData _getWifiIcon() {
-    switch (bars) {
-      case 4:
-        return Icons.wifi;
-      case 3:
-        return Icons.wifi;
-      case 2:
-        return Icons.wifi_2_bar;
-      case 1:
-        return Icons.wifi_1_bar;
-      default:
-        return Icons.wifi_1_bar;
-    }
+  IconData get _icon {
+    final signal = this.signal;
+    if (signal == null || signal >= -60) return Icons.wifi;
+    if (signal >= -70) return Icons.wifi_2_bar;
+    return Icons.wifi_1_bar;
+  }
+
+  Color _color(ColorScheme colorScheme) {
+    final signal = this.signal;
+    if (signal == null) return colorScheme.outline;
+    if (signal >= -50) return Colors.green;
+    if (signal >= -60) return Colors.lightGreen;
+    if (signal >= -70) return Colors.orange;
+    if (signal >= -80) return Colors.deepOrange;
+    return colorScheme.error;
   }
 }
 
@@ -997,12 +1027,12 @@ class _ConnectBottomSheetState extends ConsumerState<_ConnectBottomSheet> {
         ? _hiddenSsidController.text.trim()
         : widget.network.ssid;
 
-    // Where Travelmate manages the radio, the network has to be saved as one
-    // of its uplinks; it switches off a station it does not know.
+    // Where Travelmate manages the radio, the network has to be one of its
+    // uplinks; it switches off a station it does not know.
     final travelmate = ref.read(travelmateMutationsProvider);
-    final List<UciOperation>? uplink;
+    final TravelmateSwitch? uplink;
     try {
-      uplink = await travelmate.planJoin(
+      uplink = await travelmate.planConnect(
         radio: _selectedRadio!,
         ssid: ssid,
         encryption: widget.network.encryption.openwrtEncryption,
@@ -1021,7 +1051,7 @@ class _ConnectBottomSheetState extends ConsumerState<_ConnectBottomSheet> {
     }
     if (!mounted) return;
     if (uplink != null) {
-      await _saveUplink(travelmate, uplink, ssid);
+      await _switchUplink(travelmate, uplink, ssid);
       return;
     }
 
@@ -1051,22 +1081,23 @@ class _ConnectBottomSheetState extends ConsumerState<_ConnectBottomSheet> {
     }
   }
 
-  /// Saves the network as a Travelmate uplink. Whether and when to connect to
-  /// it is then Travelmate's decision, so that is what the message says.
-  Future<void> _saveUplink(
+  /// Makes the network the Travelmate uplink to use now. Travelmate connects
+  /// to it, in its own time, so that is what the message says.
+  Future<void> _switchUplink(
     TravelmateMutations travelmate,
-    List<UciOperation> ops,
+    TravelmateSwitch uplink,
     String ssid,
   ) async {
-    // Nothing to write when it is already saved with these credentials.
-    if (ops.isNotEmpty) {
+    // Nothing to write when it is already in use with these credentials.
+    if (uplink.operations.isNotEmpty) {
       final progress = ApplyProgress();
       final ApplyOutcome? outcome;
       try {
         outcome = await LuciApplyProgressDialog.run<ApplyOutcome?>(
           context,
           progress: progress,
-          work: () => travelmate.apply(ops, onPhase: progress.update),
+          work: () =>
+              travelmate.apply(uplink.operations, onPhase: progress.update),
         );
       } finally {
         progress.dispose();
@@ -1083,8 +1114,13 @@ class _ConnectBottomSheetState extends ConsumerState<_ConnectBottomSheet> {
 
     // This sheet closes before the report shows.
     final report = AdaptiveSnackBar.reporter(context);
-    final message = context.l10n.travelmateUplinkSaved(ssid);
-    Navigator.of(context).pop();
+    final message = travelmateSwitchText(
+      context.l10n,
+      ssid,
+      turnedOff: uplink.turnedOff,
+    );
+    final TravelmateTarget target = (radio: _selectedRadio!, ssid: ssid);
+    Navigator.of(context).pop(target);
     report.show(message: message, type: AdaptiveSnackBarType.success);
   }
 

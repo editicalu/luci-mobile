@@ -1335,6 +1335,34 @@ class MockApiService implements IApiService {
   }
 
   @override
+  Future<dynamic> uciOrder(
+    String ipAddress,
+    String sysauth,
+    bool useHttps, {
+    required String config,
+    required List<String> sections,
+    BuildContext? context,
+  }) async {
+    await Future.delayed(const Duration(milliseconds: 200));
+    final current = await _loadUciConfig(config);
+    if (current != null) {
+      _snapshotUci(config);
+      final before = Map.of(current);
+      current
+        ..clear()
+        ..addAll({
+          for (final name in sections) name: ?before[name],
+          for (final entry in before.entries)
+            if (!sections.contains(entry.key)) entry.key: entry.value,
+        });
+    }
+    for (final (position, section) in sections.indexed) {
+      _stage(config, ['order', section, '$position']);
+    }
+    return [0, 'success'];
+  }
+
+  @override
   Future<dynamic> uciGetAll(
     String ipAddress,
     String sysauth,

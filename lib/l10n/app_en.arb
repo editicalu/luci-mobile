@@ -573,8 +573,72 @@
       }
     }
   },
-  "travelmateUplinkSaved": "“{ssid}” is saved. Travelmate connects to it when no higher-priority network is in range.",
-  "@travelmateUplinkSaved": {
+  "travelmateConnection": "CONNECTION",
+  "travelmateConnected": "Connected",
+  "travelmateNotConnected": "Not connected",
+  "travelmateIsOff": "Turn Travelmate on below to pick a network here.",
+  "travelmateNotSetUp": "Run Travelmate's interface wizard once in LuCI to pick networks here.",
+  "travelmateSavedNetworks": "SAVED NETWORKS",
+  "travelmateNoSavedNetworks": "No saved networks yet. Pick one below to connect to it.",
+  "travelmateOrderHelp": "Tap a network to connect. Otherwise Travelmate tries them from top to bottom, one radio at a time.",
+  "travelmateMoveUp": "Move up",
+  "travelmateMoveDown": "Move down",
+  "travelmateSaveOrder": "Save order",
+  "travelmateForget": "Forget",
+  "travelmateForgetTitle": "Forget “{ssid}”?",
+  "@travelmateForgetTitle": {
+    "placeholders": {
+      "ssid": {
+        "type": "String"
+      }
+    }
+  },
+  "travelmateForgetMessage": "Travelmate no longer connects to it, and its password is removed from the router.",
+  "travelmateConnecting": "Travelmate is connecting to “{ssid}”. This can take a minute or two.",
+  "@travelmateConnecting": {
+    "placeholders": {
+      "ssid": {
+        "type": "String"
+      }
+    }
+  },
+  "travelmateTurnedOff": "“{ssid}” was turned off so that Travelmate does not go back to it. Tap it under Saved networks to use it again.",
+  "@travelmateTurnedOff": {
+    "placeholders": {
+      "ssid": {
+        "type": "String"
+      }
+    }
+  },
+  "travelmateConnectedTo": "Connected to “{ssid}”.",
+  "@travelmateConnectedTo": {
+    "placeholders": {
+      "ssid": {
+        "type": "String"
+      }
+    }
+  },
+  "travelmateRefused": "Could not connect to “{ssid}”, so Travelmate turned it off. Check the password.",
+  "@travelmateRefused": {
+    "placeholders": {
+      "ssid": {
+        "type": "String"
+      }
+    }
+  },
+  "travelmateChoseOther": "Travelmate connected to “{other}” instead of “{ssid}”.",
+  "@travelmateChoseOther": {
+    "placeholders": {
+      "ssid": {
+        "type": "String"
+      },
+      "other": {
+        "type": "String"
+      }
+    }
+  },
+  "travelmatePending": "Not connected to “{ssid}” yet. Travelmate keeps trying.",
+  "@travelmatePending": {
     "placeholders": {
       "ssid": {
         "type": "String"

@@ -27,7 +27,7 @@ LuCI Mobile is an open-source Flutter client for OpenWrt routers. It talks to Lu
 - Shows throughput, CPU load, memory use, uptime, wireless signal, and interface status on one dashboard.
 - Lists clients for every saved router or only the selected router. Search by hostname, IP address, MAC address, or vendor.
 - Shows wired and wireless interface details, traffic totals, addresses, radio state, and channel information.
-- Scans nearby Wi-Fi networks and can connect a router radio as a station. On a travel router running Travelmate, the network is saved as one of its uplinks.
+- Scans nearby Wi-Fi networks and can connect a router radio as a station. On a travel router running Travelmate, it switches Travelmate to that network and manages the networks saved in it.
 - Edits wireless networks and radios: SSID, security, channel, width and country code.
 - Reserves a DHCP address for a client, or blocks one with a firewall rule.
 - Wakes a sleeping device over the network.
