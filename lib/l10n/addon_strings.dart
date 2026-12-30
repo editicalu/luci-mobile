@@ -21,8 +21,6 @@ extension AddonStrings on AppLocalizations {
     'addonAcceptRoutesHelp' => addonAcceptRoutesHelp,
     'addonAdvertiseExitNode' => addonAdvertiseExitNode,
     'addonAdvertiseExitNodeHelp' => addonAdvertiseExitNodeHelp,
-    'addonExitNodeLanAccess' => addonExitNodeLanAccess,
-    'addonExitNodeLanAccessHelp' => addonExitNodeLanAccessHelp,
     'addonTailscaleSsh' => addonTailscaleSsh,
     'addonTailscaleSshHelp' => addonTailscaleSshHelp,
     'addonShieldsUp' => addonShieldsUp,
