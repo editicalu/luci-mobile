@@ -19,7 +19,7 @@ void main() {
         jsonEncode({
           'jsonrpc': '2.0',
           'id': 1,
-          'result': method == 'delete'
+          'result': method == 'delete' || method == 'order'
               ? [0, {}]
               : method == 'exec'
               ? [
@@ -43,6 +43,18 @@ void main() {
       option: 'key',
     );
     expect(requests.single['params'][3]['option'], 'key');
+
+    await service.uciOrder(
+      host,
+      'token',
+      false,
+      config: 'wireless',
+      sections: ['radio0', 'wifinet1', 'wifinet0'],
+    );
+    expect(requests.last['params'][3], {
+      'config': 'wireless',
+      'sections': ['radio0', 'wifinet1', 'wifinet0'],
+    });
 
     await expectLater(
       service.uciCommit(host, 'token', false, config: 'network'),

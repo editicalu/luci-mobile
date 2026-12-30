@@ -126,7 +126,44 @@ class AddonCatalog {
     ],
   );
 
-  static const all = [sqm, adblock, upnp, ddns];
+  /// The switches only. Networks have a panel of their own above them, and
+  /// the interface is Travelmate's own wizard's job.
+  static const travelmate = AddonSpec(
+    addon: Addon.travelmate,
+    config: 'travelmate',
+    sectionType: 'travelmate',
+    titleKey: 'addonTravelmate',
+    subtitleKey: 'addonTravelmateSubtitle',
+    fields: [
+      AddonSwitch(
+        'trm_enabled',
+        labelKey: 'addonEnabled',
+        helpKey: 'addonTravelmateEnabledHelp',
+      ),
+      AddonSwitch(
+        'trm_captive',
+        labelKey: 'addonCaptivePortal',
+        helpKey: 'addonCaptivePortalHelp',
+      ),
+      AddonSwitch(
+        'trm_proactive',
+        labelKey: 'addonProactive',
+        helpKey: 'addonProactiveHelp',
+      ),
+      AddonSwitch(
+        'trm_autoadd',
+        labelKey: 'addonAutoAdd',
+        helpKey: 'addonAutoAddHelp',
+      ),
+      AddonSwitch(
+        'trm_randomize',
+        labelKey: 'addonRandomMac',
+        helpKey: 'addonRandomMacHelp',
+      ),
+    ],
+  );
+
+  static const all = [sqm, adblock, upnp, ddns, travelmate];
 
   static AddonSpec? of(Addon addon) {
     for (final spec in all) {
@@ -141,6 +178,7 @@ class AddonCatalog {
     Addon.adblock => RouterFeature.adblock,
     Addon.upnp => RouterFeature.upnp,
     Addon.ddns => RouterFeature.ddns,
+    Addon.travelmate => RouterFeature.travelmate,
     Addon.nlbwmon => RouterFeature.trafficAccounting,
   };
 }

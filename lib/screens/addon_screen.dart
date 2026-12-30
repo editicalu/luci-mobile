@@ -19,14 +19,25 @@ import 'package:luci_mobile/widgets/luci_feature_gate.dart';
 import 'package:luci_mobile/widgets/luci_loading_states.dart';
 import 'package:luci_mobile/widgets/platform_ui/platform_ui.dart';
 
+/// Builds what an add-on shows above its form, for [section]; [editable]
+/// is false while the form is saving or the feature is gated.
+typedef AddonHeaderBuilder = Widget Function(
+  AddonSection section,
+  bool editable,
+);
+
 /// Configures one add-on package.
 ///
 /// Every field comes from a hand-written [AddonSpec], so this renders a
 /// curated form — not an arbitrary UCI config.
 class AddonScreen extends ConsumerStatefulWidget {
-  const AddonScreen({super.key, required this.spec});
+  const AddonScreen({super.key, required this.spec, this.header});
 
   final AddonSpec spec;
+
+  /// Controls an add-on has beyond its switches and fields, such as a
+  /// status read from its own RPC.
+  final AddonHeaderBuilder? header;
 
   @override
   ConsumerState<AddonScreen> createState() => _AddonScreenState();
@@ -38,6 +49,10 @@ class _AddonScreenState extends ConsumerState<AddonScreen> {
   final Map<String, TextEditingController> _controllers = {};
   String? _selectedSection;
   bool _busy = false;
+
+  /// Whether the settings showing were read in the session in use now, and
+  /// not in one on another router.
+  bool _current = false;
 
   @override
   void dispose() {
@@ -101,6 +116,23 @@ class _AddonScreenState extends ConsumerState<AddonScreen> {
     final spec = widget.spec;
     final gate = ref.watch(featureProvider(AddonCatalog.feature(spec.addon)));
     final async = ref.watch(addonProvider(spec));
+    if (async.isReloading) {
+      _current = false;
+    } else if (async.hasValue && !async.hasError && !async.isLoading) {
+      _current = true;
+    }
+    // Reading them again can fail while they are showing, such as when a
+    // change restarts the router's radios. They stay then, with what the
+    // header is doing, and the failure is only reported.
+    ref.listen(addonProvider(spec), (_, next) {
+      final error = next.error;
+      if (!_current || next.isLoading || error == null) return;
+      AdaptiveSnackBar.show(
+        context,
+        message: apiErrorText(context, error),
+        type: AdaptiveSnackBarType.error,
+      );
+    });
 
     // iOS lays an add-on's settings out as grouped rows, on the grouped
     // background.
@@ -117,6 +149,7 @@ class _AddonScreenState extends ConsumerState<AddonScreen> {
       body: AdaptiveRefreshIndicator(
         onRefresh: () async => ref.invalidate(addonProvider(spec)),
         child: async.when(
+          skipError: _current,
           loading: () => const Padding(
             padding: EdgeInsets.all(LuciSpacing.md),
             child: LuciCardSkeleton(contentLines: 5),
@@ -138,6 +171,8 @@ class _AddonScreenState extends ConsumerState<AddonScreen> {
             );
             return _Form(
               spec: spec,
+              // Its own calls fail where the feature is gated off.
+              header: gate.available ? widget.header : null,
               sections: sections,
               section: selected,
               editable: gate.available && !_busy,
@@ -160,6 +195,7 @@ class _AddonScreenState extends ConsumerState<AddonScreen> {
 class _Form extends StatelessWidget {
   const _Form({
     required this.spec,
+    required this.header,
     required this.sections,
     required this.section,
     required this.editable,
@@ -174,6 +210,7 @@ class _Form extends StatelessWidget {
   });
 
   final AddonSpec spec;
+  final AddonHeaderBuilder? header;
   final List<AddonSection> sections;
   final AddonSection section;
   final bool editable;
@@ -189,6 +226,7 @@ class _Form extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final header = this.header;
 
     return ListView(
       padding: const EdgeInsets.all(LuciSpacing.md),
@@ -205,6 +243,10 @@ class _Form extends StatelessWidget {
             padding: const EdgeInsets.all(LuciSpacing.md),
             child: Text(gateHint!, style: LuciTextStyles.cardSubtitle(context)),
           ),
+          const SizedBox(height: LuciSpacing.md),
+        ],
+        if (header != null) ...[
+          header(section, editable),
           const SizedBox(height: LuciSpacing.md),
         ],
         // Only shown when there is a choice to make; a single queue or a

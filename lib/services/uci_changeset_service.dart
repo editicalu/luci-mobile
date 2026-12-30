@@ -365,6 +365,16 @@ class UciChangesetService {
               context: context?.mounted == true ? context : null,
             );
             wrote(op, op.section);
+          case UciOrder():
+            await _api.uciOrder(
+              session.ipAddress,
+              session.sysauth,
+              session.useHttps,
+              config: op.config,
+              sections: op.sections,
+              context: context?.mounted == true ? context : null,
+            );
+            writtenKeys.addAll(op.writtenKeys);
         }
       } catch (e, stack) {
         Logger.exception('Failed to stage UCI operation $i', e, stack);

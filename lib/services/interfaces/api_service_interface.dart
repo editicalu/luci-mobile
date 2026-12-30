@@ -129,6 +129,16 @@ abstract class IApiService {
     BuildContext? context,
   });
 
+  /// Puts the sections of a UCI config in the order of [sections].
+  Future<dynamic> uciOrder(
+    String ipAddress,
+    String sysauth,
+    bool useHttps, {
+    required String config,
+    required List<String> sections,
+    BuildContext? context,
+  });
+
   /// Retrieves the full UCI config for a given config name.
   Future<dynamic> uciGetAll(
     String ipAddress,

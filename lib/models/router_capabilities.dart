@@ -42,6 +42,7 @@ enum RouterFeature {
   ddns,
   adblock,
   upnp,
+  travelmate,
   wireguardServer,
   openvpnServer,
 }
@@ -291,6 +292,8 @@ class RouterCapabilities {
         return _requireConfig('adblock', 'adblock', write: true);
       case RouterFeature.upnp:
         return _requireConfig('upnpd', 'miniupnpd', write: true);
+      case RouterFeature.travelmate:
+        return _requireConfig('travelmate', 'travelmate', write: true);
       case RouterFeature.wireguardServer:
         return _requireConfig('network', 'wireguard-tools', write: true);
       case RouterFeature.openvpnServer:

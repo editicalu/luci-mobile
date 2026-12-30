@@ -201,6 +201,18 @@ void main() {
       );
     });
 
+    test('reorders sections, keeping any not named', () async {
+      final api = MockApiService();
+      final before = (await uciValues(api, 'wireless')).keys.toList();
+      final moved = [before.last, before.first];
+
+      await api.uciOrder('h', 't', false, config: 'wireless', sections: moved);
+
+      final after = (await uciValues(api, 'wireless')).keys.toList();
+      expect(after.take(2), moved);
+      expect(after, unorderedEquals(before));
+    });
+
     test('revert restores the pre-write state', () async {
       final api = MockApiService();
       await uciValues(api, 'dhcp');

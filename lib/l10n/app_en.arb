@@ -573,6 +573,87 @@
       }
     }
   },
+  "travelmateConnection": "CONNECTION",
+  "travelmateConnected": "Connected",
+  "travelmateNotConnected": "Not connected",
+  "travelmateIsOff": "Turn Travelmate on below to pick a network here.",
+  "travelmateNotSetUp": "Run Travelmate's interface wizard once in LuCI to pick networks here.",
+  "travelmateSavedNetworks": "SAVED NETWORKS",
+  "travelmateNoSavedNetworks": "No saved networks yet. Pick one below to connect to it.",
+  "travelmateOrderHelp": "Tap a network to connect. Otherwise Travelmate tries them from top to bottom, one radio at a time.",
+  "travelmateMoveUp": "Move up",
+  "travelmateMoveDown": "Move down",
+  "travelmateSaveOrder": "Save order",
+  "travelmateForget": "Forget",
+  "travelmateChangePassword": "Change password",
+  "travelmateForgetTitle": "Forget “{ssid}”?",
+  "@travelmateForgetTitle": {
+    "placeholders": {
+      "ssid": {
+        "type": "String"
+      }
+    }
+  },
+  "travelmateForgetMessage": "Travelmate no longer connects to it, and its password is removed from the router.",
+  "travelmateConnecting": "Travelmate is connecting to “{ssid}”. This can take a minute or two.",
+  "@travelmateConnecting": {
+    "placeholders": {
+      "ssid": {
+        "type": "String"
+      }
+    }
+  },
+  "travelmateOffMeanwhile": "Turned off while it connects: {networks}. Keep the app open so that they are turned back on.",
+  "@travelmateOffMeanwhile": {
+    "placeholders": {
+      "networks": {
+        "type": "String"
+      }
+    }
+  },
+  "travelmateTurnedOff": "Still turned off: {networks}. Tap one under Saved networks to use it again.",
+  "@travelmateTurnedOff": {
+    "placeholders": {
+      "networks": {
+        "type": "String"
+      }
+    }
+  },
+  "travelmateConnectedTo": "Connected to “{ssid}”.",
+  "@travelmateConnectedTo": {
+    "placeholders": {
+      "ssid": {
+        "type": "String"
+      }
+    }
+  },
+  "travelmateRefused": "Could not connect to “{ssid}”, so Travelmate turned it off. Check the password.",
+  "@travelmateRefused": {
+    "placeholders": {
+      "ssid": {
+        "type": "String"
+      }
+    }
+  },
+  "travelmateChoseOther": "Travelmate connected to “{other}” instead of “{ssid}”.",
+  "@travelmateChoseOther": {
+    "placeholders": {
+      "ssid": {
+        "type": "String"
+      },
+      "other": {
+        "type": "String"
+      }
+    }
+  },
+  "travelmatePending": "Not connected to “{ssid}” yet. Travelmate keeps trying your saved networks.",
+  "@travelmatePending": {
+    "placeholders": {
+      "ssid": {
+        "type": "String"
+      }
+    }
+  },
   "networkConnectFailed": "Failed to connect. Check your password and try again.",
   "bssid": "BSSID",
   "connectUsingRadio": "Connect using radio:",
@@ -835,6 +916,17 @@
   "addonNatPmp": "Allow NAT-PMP",
   "addonSecureMode": "Secure mode",
   "addonSecureModeHelp": "Only let a device forward a port to itself",
+  "addonTravelmate": "Travelmate",
+  "addonTravelmateSubtitle": "Keep a travel router online through hotel and other Wi-Fi",
+  "addonTravelmateEnabledHelp": "Run Travelmate’s interface wizard in LuCI once before switching this on",
+  "addonCaptivePortal": "Handle login pages",
+  "addonCaptivePortalHelp": "Check for internet access and let hotspot login pages through",
+  "addonProactive": "Prefer better networks",
+  "addonProactiveHelp": "Switch to a higher-priority network when one comes into range",
+  "addonAutoAdd": "Save open networks",
+  "addonAutoAddHelp": "Add open networks in range by itself, such as hotel Wi-Fi",
+  "addonRandomMac": "Random MAC address",
+  "addonRandomMacHelp": "Use a new MAC address for each connection",
   "addonDomain": "Hostname",
   "addonLookupHost": "Host to check",
   "addonProvider": "Provider",
