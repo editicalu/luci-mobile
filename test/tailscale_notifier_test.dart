@@ -119,8 +119,10 @@ void main() {
     );
 
     String? explain(UnavailableReason reason) =>
-        FeatureAvailability.unavailable(reason, requiredPackage: app)
-            .explain(context);
+        FeatureAvailability.unavailable(
+          reason,
+          requiredPackage: app,
+        ).explain(context);
 
     expect(
       explain(UnavailableReason.outdatedPackage),
