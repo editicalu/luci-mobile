@@ -137,9 +137,8 @@ void main() {
     });
 
     test('an app too old to apply settings asks for a newer one', () {
-      final gate = withTailscale(
-        UbusObjectProbe.outdated,
-      ).of(RouterFeature.tailscale);
+      final gate = withTailscale(UbusObjectProbe.outdated)
+          .of(RouterFeature.tailscale);
       expect(gate.reason, UnavailableReason.outdatedPackage);
       expect(gate.requiredPackage, 'luci-app-tailscale-community');
     });

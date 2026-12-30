@@ -422,10 +422,7 @@ void main() {
         final caps = await build(api).probe(_session);
 
         expect(tailscale(caps).reason, UnavailableReason.outdatedPackage);
-        expect(
-          tailscale(caps).requiredPackage,
-          'luci-app-tailscale-community',
-        );
+        expect(tailscale(caps).requiredPackage, 'luci-app-tailscale-community');
       });
     }
 
