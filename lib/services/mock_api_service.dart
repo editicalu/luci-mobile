@@ -1684,6 +1684,20 @@ class MockApiService implements IApiService {
   }
 
   @override
+  Future<Map<String, dynamic>> tailscaleFirewallStatus(
+    String ipAddress,
+    String sysauth,
+    bool useHttps, {
+    BuildContext? context,
+  }) async {
+    throw const RpcException(
+      object: 'tailscale',
+      method: 'get_firewall_status',
+      status: 4,
+    );
+  }
+
+  @override
   Future<void> tailscaleSetServiceEnabled(
     String ipAddress,
     String sysauth,

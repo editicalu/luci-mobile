@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:luci_mobile/models/tailscale_status.dart';
@@ -13,23 +15,34 @@ import 'package:luci_mobile/utils/logger.dart';
 
 /// Tailscale's state and peers, from luci-app-tailscale-community.
 ///
-/// Read afresh each time the page opens: it is the daemon's live state,
-/// which changes without any config changing.
+/// Kept up to date while the page is open, and read again whenever the page's
+/// settings are. It is the daemon's live state, which changes without any
+/// config changing, and trails one that does: after an apply the router still
+/// has to start the daemon, and that to connect.
 final tailscaleStatusProvider = FutureProvider.autoDispose<TailscaleStatus>((
   ref,
 ) async {
   final session = ref.watch(sessionProvider);
   final api = ref.watch(apiServiceProvider);
+  await ref.watch(addonProvider(AddonCatalog.tailscale).future);
   if (session == null || api == null) {
     return const TailscaleStatus(state: TailscaleState.stopped);
   }
-  return TailscaleStatus.fromJson(
-    await api.tailscaleStatus(
-      session.ipAddress,
-      session.sysauth,
-      session.useHttps,
-    ),
-  );
+  try {
+    return TailscaleStatus.fromJson(
+      await api.tailscaleStatus(
+        session.ipAddress,
+        session.sysauth,
+        session.useHttps,
+      ),
+    );
+  } finally {
+    // Also after a failure, which the next answer then clears.
+    if (ref.mounted) {
+      final next = Timer(const Duration(seconds: 10), ref.invalidateSelf);
+      ref.onDispose(next.cancel);
+    }
+  }
 }, retry: (_, _) => null);
 
 /// Whether this session reaches the router through Tailscale, so that
@@ -113,12 +126,8 @@ class TailscaleMutations {
       describe: describe,
       onPhase: onPhase,
     );
-    if (ref.mounted) {
-      ref.invalidate(addonProvider(AddonCatalog.tailscale));
-      // Read again: the handler has started or stopped the daemon, or
-      // changed its exit node, by now.
-      ref.invalidate(tailscaleStatusProvider);
-    }
+    // The status is read again with it.
+    if (ref.mounted) ref.invalidate(addonProvider(AddonCatalog.tailscale));
     return outcome;
   }
 }

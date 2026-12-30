@@ -1692,6 +1692,25 @@ class RealApiService implements IApiService {
   }
 
   @override
+  Future<Map<String, dynamic>> tailscaleFirewallStatus(
+    String ipAddress,
+    String sysauth,
+    bool useHttps, {
+    BuildContext? context,
+  }) async {
+    final result = await callWithContext(
+      ipAddress,
+      sysauth,
+      useHttps,
+      object: 'tailscale',
+      method: 'get_firewall_status',
+      context: context,
+    );
+    final data = result is List && result.length > 1 ? result[1] : null;
+    return data is Map ? Map<String, dynamic>.from(data) : <String, dynamic>{};
+  }
+
+  @override
   Future<void> tailscaleSetServiceEnabled(
     String ipAddress,
     String sysauth,

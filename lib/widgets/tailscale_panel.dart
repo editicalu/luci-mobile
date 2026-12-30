@@ -128,6 +128,8 @@ class _TailscalePanelState extends ConsumerState<TailscalePanel> {
       AdaptiveFormValueRow(
         label: l10n.tailscaleState,
         value: status.when(
+          // Reading it again leaves the last answer in place.
+          skipLoadingOnReload: true,
           data: (s) => _stateLabel(l10n, s.state),
           error: (e, _) => apiErrorText(context, e),
           loading: () => l10n.loading,

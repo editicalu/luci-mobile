@@ -63,6 +63,9 @@ enum UnavailableReason {
   /// The router does not have the package configured.
   missingPackage,
 
+  /// The router has the package, in a version that cannot do this yet.
+  outdatedPackage,
+
   /// This login is not allowed to perform the operation.
   noPermission,
 }
@@ -71,6 +74,10 @@ enum UnavailableReason {
 enum UbusObjectProbe {
   /// It answered.
   present,
+
+  /// It answered, but without a method the app needs: its package is too
+  /// old.
+  outdated,
 
   /// The router has no such object: its package is not installed.
   absent,
@@ -99,7 +106,8 @@ class FeatureAvailability {
   /// (a rollback countdown, say) may take the promise as measured.
   final bool verified;
 
-  /// The package to install, when [reason] is [UnavailableReason.missingPackage].
+  /// The package to install or update, when [reason] is
+  /// [UnavailableReason.missingPackage] or [UnavailableReason.outdatedPackage].
   final String? requiredPackage;
 
   @override
@@ -323,6 +331,12 @@ class RouterCapabilities {
             'tailscale',
             'tailscale',
             write: true,
+          ),
+          // One without that handler: a setting would be saved, and reported
+          // as such, and nothing would change.
+          UbusObjectProbe.outdated => const FeatureAvailability.unavailable(
+            UnavailableReason.outdatedPackage,
+            requiredPackage: 'luci-app-tailscale-community',
           ),
           UbusObjectProbe.unknown => const FeatureAvailability.unavailable(
             UnavailableReason.probeFailed,

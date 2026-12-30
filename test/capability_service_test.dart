@@ -66,6 +66,22 @@ class _ProbeApi extends MockApiService {
     return tailscaleReply;
   }
 
+  /// What `tailscale.get_firewall_status` fails with, if it does. Only the
+  /// versions of the app that can do all this page needs have it.
+  Object? tailscaleFirewallError;
+
+  @override
+  Future<Map<String, dynamic>> tailscaleFirewallStatus(
+    String ipAddress,
+    String sysauth,
+    bool useHttps, {
+    BuildContext? context,
+  }) async {
+    calls.add('tailscale firewall');
+    if (tailscaleFirewallError != null) throw tailscaleFirewallError!;
+    return const {'state': 'idle'};
+  }
+
   @override
   Future<List<String>> uciConfigs(
     String ipAddress,
@@ -374,6 +390,54 @@ void main() {
       final caps = await build(api).probe(_session);
 
       expect(tailscale(caps).reason, UnavailableReason.missingPackage);
+    });
+
+    // OpenWrt 25.12 has a version that saves settings without applying them.
+    // LuCI's proxy refuses a method no ACL file names; rpcd has no such
+    // method.
+    for (final (how, error) in const [
+      (
+        'has no such method',
+        RpcException(
+          object: 'tailscale',
+          method: 'get_firewall_status',
+          status: 3,
+        ),
+      ),
+      (
+        'refuses it',
+        RpcException(
+          object: 'tailscale',
+          method: 'get_firewall_status',
+          detail: 'Access denied',
+        ),
+      ),
+    ]) {
+      test('an app too old, which $how, reads as outdated', () async {
+        final api = _ProbeApi()
+          ..configs = const ['dhcp', 'firewall', 'network', 'tailscale']
+          ..tailscaleError = null
+          ..tailscaleFirewallError = error;
+
+        final caps = await build(api).probe(_session);
+
+        expect(tailscale(caps).reason, UnavailableReason.outdatedPackage);
+        expect(
+          tailscale(caps).requiredPackage,
+          'luci-app-tailscale-community',
+        );
+      });
+    }
+
+    test('a timeout does not make the app outdated', () async {
+      final api = _ProbeApi()
+        ..configs = const ['dhcp', 'firewall', 'network', 'tailscale']
+        ..tailscaleError = null
+        ..tailscaleFirewallError = Exception('timeout');
+
+      final caps = await build(api).probe(_session);
+
+      expect(tailscale(caps).reason, UnavailableReason.probeFailed);
     });
 
     // A timeout says nothing about what is installed, and must not hide

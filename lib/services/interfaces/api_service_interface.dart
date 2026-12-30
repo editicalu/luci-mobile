@@ -309,6 +309,17 @@ abstract class IApiService {
     BuildContext? context,
   });
 
+  /// How far setting up Tailscale's firewall is
+  /// (`tailscale.get_firewall_status`), from the same plugin. Throws an
+  /// `RpcException` when the plugin has no such method, which is how one too
+  /// old for [tailscaleSetServiceEnabled] shows: both came in one update.
+  Future<Map<String, dynamic>> tailscaleFirewallStatus(
+    String ipAddress,
+    String sysauth,
+    bool useHttps, {
+    BuildContext? context,
+  });
+
   /// Arms or clears luci-app-tailscale-community's request to stop the
   /// daemon (`tailscale.set_service_enabled`).
   ///

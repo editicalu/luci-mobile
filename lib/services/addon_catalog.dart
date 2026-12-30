@@ -128,7 +128,8 @@ class AddonCatalog {
 
   /// luci-app-tailscale-community's switches. The exit node and switching
   /// Tailscale on and off have controls of their own on the page; signing
-  /// in, advertised routes and DNS stay in LuCI.
+  /// in, advertised routes and DNS stay in LuCI. `exit_node_allow_lan_access`
+  /// is left out: the router always allows it while an exit node is set.
   static const tailscale = AddonSpec(
     addon: Addon.tailscale,
     config: 'tailscale',
@@ -145,11 +146,6 @@ class AddonCatalog {
         'advertise_exit_node',
         labelKey: 'addonAdvertiseExitNode',
         helpKey: 'addonAdvertiseExitNodeHelp',
-      ),
-      AddonSwitch(
-        'exit_node_allow_lan_access',
-        labelKey: 'addonExitNodeLanAccess',
-        helpKey: 'addonExitNodeLanAccessHelp',
       ),
       AddonSwitch(
         'ssh',

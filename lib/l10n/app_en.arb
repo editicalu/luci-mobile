@@ -642,6 +642,14 @@
       }
     }
   },
+  "requiresNewerPackage": "Requires a newer version of {package} on the router",
+  "@requiresNewerPackage": {
+    "placeholders": {
+      "package": {
+        "type": "String"
+      }
+    }
+  },
   "requiresAdministrator": "Requires an administrator account",
   "capabilityCheckFailed": "Couldn't check what this router supports",
   "signalUnavailable": "Signal data unavailable",
@@ -846,8 +854,6 @@
   "addonAcceptRoutesHelp": "Reach the networks that other devices on your tailnet share",
   "addonAdvertiseExitNode": "Offer as exit node",
   "addonAdvertiseExitNodeHelp": "Let devices on your tailnet send their internet traffic through this router",
-  "addonExitNodeLanAccess": "Keep local network access",
-  "addonExitNodeLanAccessHelp": "While using an exit node, still reach devices on this router’s own network",
   "addonTailscaleSsh": "Tailscale SSH",
   "addonTailscaleSshHelp": "Allow signing in to this router over SSH through Tailscale",
   "addonShieldsUp": "Block incoming connections",

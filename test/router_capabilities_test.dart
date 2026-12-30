@@ -136,6 +136,14 @@ void main() {
       expect(caps.of(RouterFeature.tailscale).available, isTrue);
     });
 
+    test('an app too old to apply settings asks for a newer one', () {
+      final gate = withTailscale(
+        UbusObjectProbe.outdated,
+      ).of(RouterFeature.tailscale);
+      expect(gate.reason, UnavailableReason.outdatedPackage);
+      expect(gate.requiredPackage, 'luci-app-tailscale-community');
+    });
+
     test('a call that got no answer is not taken as "not installed"', () {
       final caps = withTailscale(UbusObjectProbe.unknown);
       expect(
