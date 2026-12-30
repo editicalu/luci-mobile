@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import 'package:luci_mobile/models/router_capabilities.dart';
+import 'package:luci_mobile/services/api_service.dart';
 import 'package:luci_mobile/services/interfaces/api_service_interface.dart';
 import 'package:luci_mobile/state/router_session.dart';
 import 'package:luci_mobile/utils/logger.dart';
@@ -40,6 +41,7 @@ class CapabilityService {
     'adblock',
     'nlbwmon',
     'upnpd',
+    'tailscale',
     'openvpn',
     // `luci-app-wol` ships this; without it in the list the wake control
     // stays gated off on a router that can in fact wake devices, because
@@ -89,11 +91,13 @@ class CapabilityService {
           session.useHttps,
         ),
       ),
+      _probeTailscale(session),
     ]);
 
     var configs = results[0] as List<String>?;
     final features = results[1] as Map<String, dynamic>?;
     var acl = results[2] as Map<String, Set<String>>?;
+    final tailscale = results[3] as UbusObjectProbe;
 
     // `uci.configs` is not granted to a stock LuCI session, so falling back to
     // reading each interesting config is the normal path, not the exception.
@@ -128,8 +132,52 @@ class CapabilityService {
       features: features ?? const <String, dynamic>{},
       ubusAcl: acl,
       unprobedFunctions: unprobed,
+      ubusObjects: {'tailscale': tailscale},
       probedAt: _clock(),
     );
+  }
+
+  /// Whether `luci-app-tailscale-community` is installed, and new enough, by
+  /// calling the ubus object it adds.
+  ///
+  /// Through LuCI's ubus proxy a login is only granted an object an ACL
+  /// file names, and only that app's ACL file names `tailscale`; so where
+  /// it is missing, a stock root login is refused rather than told "not
+  /// found". Both mean the app is not there. Anything else - a timeout, a
+  /// reply that does not parse - is not an answer.
+  ///
+  /// The version in OpenWrt 25.12 answers too, but nothing on the router acts
+  /// on a setting written to its config, and it cannot stop the daemon. The
+  /// update that can do both also brought `get_firewall_status`, which only
+  /// reads, so that is what tells them apart; an older one refuses it in the
+  /// same two ways.
+  Future<UbusObjectProbe> _probeTailscale(RouterSession session) async {
+    var installed = false;
+    try {
+      final status = await _api.tailscaleStatus(
+        session.ipAddress,
+        session.sysauth,
+        session.useHttps,
+      );
+      // The plugin answers without the daemon's package, and says so.
+      if (status['status'] == 'not_installed') return UbusObjectProbe.absent;
+      installed = true;
+      await _api.tailscaleFirewallStatus(
+        session.ipAddress,
+        session.sysauth,
+        session.useHttps,
+      );
+      return UbusObjectProbe.present;
+    } on RpcException catch (e) {
+      if (e.isUnavailable || e.isAccessDenied) {
+        return installed ? UbusObjectProbe.outdated : UbusObjectProbe.absent;
+      }
+      Logger.warning('Capability probe: tailscale failed: $e');
+      return UbusObjectProbe.unknown;
+    } catch (e, stack) {
+      Logger.exception('Capability probe: tailscale failed', e, stack);
+      return UbusObjectProbe.unknown;
+    }
   }
 
   /// Determines which configs exist by reading them one at a time.

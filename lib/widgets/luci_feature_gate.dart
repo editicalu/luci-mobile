@@ -5,12 +5,12 @@ import 'package:luci_mobile/models/router_capabilities.dart';
 
 /// Turns a capability verdict into something a user can act on.
 ///
-/// The four reasons are genuinely different and must not be collapsed into
-/// one "unavailable" message: a missing package tells the user what to
-/// install, a permission problem tells them to sign in differently, and a
-/// failed probe tells them we simply do not know yet. Saying "requires an
-/// administrator account" when the router has no Wi-Fi hardware sends someone
-/// looking for a problem that does not exist.
+/// The reasons are genuinely different and must not be collapsed into one
+/// "unavailable" message: a missing package tells the user what to install,
+/// an outdated one what to update, a permission problem tells them to sign in
+/// differently, and a failed probe tells them we simply do not know yet.
+/// Saying "requires an administrator account" when the router has no Wi-Fi
+/// hardware sends someone looking for a problem that does not exist.
 extension FeatureAvailabilityText on FeatureAvailability {
   /// Why this feature is not on offer, or null when it is.
   String? explain(BuildContext context) {
@@ -18,6 +18,9 @@ extension FeatureAvailabilityText on FeatureAvailability {
     final l10n = context.l10n;
     return switch (reason) {
       UnavailableReason.missingPackage => l10n.requiresPackage(
+        requiredPackage ?? '?',
+      ),
+      UnavailableReason.outdatedPackage => l10n.requiresNewerPackage(
         requiredPackage ?? '?',
       ),
       UnavailableReason.noPermission => l10n.requiresAdministrator,
